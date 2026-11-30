@@ -739,9 +739,10 @@ let modalDismiss = null;   // 바깥 클릭 시 실행할 함수 (null이면 꼭
 // 창이 떠 있는 동안 뒤 화면은 키보드·클릭이 닿지 않게 막는다 (Tab으로 뒤 화면 버튼을 누르던 문제 방지)
 let modalInert = [], modalReturnFocus = null;
 function openModalLayer(){
-  modalReturnFocus = document.activeElement;
-  modalInert = [...document.body.children].filter(el => el.id!=='modal' && el.id!=='toast' && el.tagName!=='SCRIPT' && !el.inert);
-  modalInert.forEach(el => el.inert = true);
+  if(!modalInert.length) modalReturnFocus = document.activeElement;
+  const add = [...document.body.children].filter(el => el.id!=='modal' && el.id!=='toast' && el.tagName!=='SCRIPT' && !el.inert);
+  add.forEach(el => el.inert = true);
+  modalInert = modalInert.concat(add);   // 창이 겹쳐 열려도 닫을 때 모두 풀리게
   $('#modal').classList.add('show');
   const first = $('#mChoices button:not([disabled])'); if(first) first.focus({preventScroll:true});
 }
@@ -1912,7 +1913,7 @@ const EVENTS = [
  {id:'lg_pressure', once:true, cond:()=>!!S.legacy&&S.legacy.parent.score>=4000&&S.age>=15, title:'👑 레전드의 자녀', text:()=>`어딜 가나 "${S.legacy.parent.name}의 아이"라는 꼬리표가 따라다닌다. 기대와 비교가 동시에 쏟아진다.`, choices:[
    {label:'정면으로 부딪친다', run:()=>{ if(S.mental>=50){ fx({mental:6,pop:6}); hist('"부모보다 잘한다"는 평을 듣다','good'); return '"오히려 부모보다 잘하는데?" 커뮤니티의 평가가 바뀌기 시작했다.'; } fx({mental:-8}); return '비교가 너무 버겁다… 잠이 오지 않는다.'; }},
    {label:'부모님 이름을 숨기고 활동한다', run:()=>{ fx({pop:-4,mental:5}); return '닉네임 뒤에 숨었다. 오롯이 내 실력으로만 평가받고 싶다.'; }}]},
- {id:'lg_advice', once:true, cond:()=>!!S.legacy&&!!S.genre&&S.age>=16, title:'📞 부모님의 조언', text:()=>`은퇴 후 ${S.legacy.parent.career}(으)로 지내는 부모님(${S.legacy.parent.name})이 전화를 걸어왔다. "요즘 경기 봤어. 할 얘기가 있다."`, choices:[
+ {id:'lg_advice', once:true, cond:()=>!!S.legacy&&!!S.genre&&S.age>=16, title:'📞 부모님의 조언', text:()=>`${afterTxt(S.legacy.parent.career)}(으)로 지내는 부모님(${S.legacy.parent.name})이 전화를 걸어왔다. "요즘 경기 봤어. 할 얘기가 있다."`, choices:[
    {label:'귀담아듣는다', run:()=>{ fx({macro:5,skill:2,mental:3}); return '선수 시절의 노하우가 그대로 전해졌다. 보는 눈이 달라졌다.'; }},
    {label:'"제 방식대로 할게요"', run:()=>{ fx({mental:4,pop:2}); return '수화기 너머로 웃음소리가 들렸다. "그래, 나도 그랬지."'; }}]},
  {id:'lg_team', once:true, cond:()=>!!S.legacy&&!!S.legacy.parent.team&&!S.team&&!!S.genre&&S.age>=16&&teamsFor(S.genre).some(t=>t.name===S.legacy.parent.team), title:'🏟️ 부모님의 옛 팀', text:()=>`부모님(${S.legacy.parent.name})이 뛰었던 <b>${S.legacy.parent.team}</b>에서 연락이 왔다. "우리 팀의 다음 세대가 되어 줄래?"`, choices:[
@@ -2470,7 +2471,7 @@ function showEnding(){
     ${rivalEndHtml()}
     ${mateEndHtml()}
     ${S.legacy ? `<h3 style="margin:14px 0 6px">🌳 가문 연표 · ${S.legacy.gen}대째 게이머 가문</h3>
-      <div class="tl">${[...S.legacy.lineage, {gen:S.legacy.gen, name:S.name, title, career:sub, score}].map(x=>`<div class="key"><b>${x.gen}대 ${esc(x.name)}</b> · ${esc(x.title)} · 은퇴 후 ${esc(x.career)} · ${Number(x.score).toLocaleString()}점</div>`).join('')}</div>
+      <div class="tl">${[...S.legacy.lineage, {gen:S.legacy.gen, name:S.name, title, career:sub, score}].map(x=>`<div class="key"><b>${x.gen}대 ${esc(x.name)}</b> · ${esc(x.title)} · ${afterTxt(esc(x.career))} · ${Number(x.score).toLocaleString()}점</div>`).join('')}</div>
       <div class="muted" style="font-size:13px">가문 총점 <b style="color:var(--gold)">${(S.legacy.lineage.reduce((a,x)=>a+Number(x.score),0)+score).toLocaleString()}점</b>${score>S.legacy.parent.score?' · 🌱 부모를 넘어섰다!':''}</div>` : ''}
     <h3 style="margin:14px 0 6px">📋 주간 도전과제</h3>
     ${weeklyGot.length?`<div class="pog" style="text-align:left;margin-bottom:6px">🎉 이번 인생에서 ${weeklyGot.length}개 달성! 🎟️ 다음 인생 특수훈련 +${weeklyGot.length}</div>`:''}${weeklyCard()}
@@ -2604,6 +2605,7 @@ function copyResult(){
 }
 /* ================= 2세대 레거시 ================= */
 // 은퇴한 부모의 기록을 바탕으로 자녀의 출생 조건을 만든다 (자유 플레이만)
+const afterTxt = c => /^은퇴 후/.test(c) ? c : `은퇴 후 ${c}`;   // '은퇴 후 대박 스트리머'처럼 이미 붙어 있는 진로가 있다
 function parentSummary(){
   const [sub] = careerText();
   const me = {gen:(S.legacy?S.legacy.gen:1), name:S.name, title:computeTitle(), career:sub, score:computeScore(), country:S.country};
@@ -2616,7 +2618,7 @@ function parentSummary(){
 }
 function legacyRoll(P){
   const r = rollBirth();
-  r.family = P.money>=20000 ? FAMILIES[0] : P.money>=3000 ? FAMILIES[1] : FAMILIES[2];
+  r.family = P.money>=120000 ? FAMILIES[0] : P.money>=5000 ? FAMILIES[1] : FAMILIES[2];
   r.base.mental = r.dist.mental + r.family.mental;
   const bonus = (P.wasPro ? .03 : 0) + Math.min(.06, P.worlds*.02);
   for(const k of ['phys','macro','mental']) r.talent[k] = clamp((r.talent[k] + P.talent[k])/2 + bonus, .8, 1.35);
@@ -2625,11 +2627,11 @@ function legacyRoll(P){
 }
 async function startLegacy(){
   if(!S || !S.ended || S.daily) return;
-  const P = parentSummary(), r = legacyRoll(P), gen = P.gen + 1;
+  const P = parentSummary(), r = S.nextKid || (S.nextKid = legacyRoll(P)), gen = P.gen + 1;   // 취소했다 다시 열어도 같은 아이
   const g = k => `<span class="gb grade-${grade(r.talent[k])}">${grade(r.talent[k])}</span>`;
   const base = P.name.replace(/ \d+세$/,''), defName0 = base.slice(0,8) + ` ${gen}세`, defName = defName0===P.name ? base.slice(0,8)+' 주니어' : defName0;
   const i = await modal({title:`👨‍👦 ${gen}대 프로게이머의 탄생`, html:`
-    <p style="margin-top:0"><b>${esc(P.name)}</b>(${esc(P.title)} · 은퇴 후 ${esc(P.career)})의 아이가 14살이 되었다.</p>
+    <p style="margin-top:0"><b>${esc(P.name)}</b>(${esc(P.title)} · ${afterTxt(esc(P.career))})의 아이가 14살이 되었다.</p>
     <div class="gacha" style="margin:10px 0">
       <div class="gcell fam fam-${FAMILIES.indexOf(r.family)}" style="grid-column:1/-1"><span class="fe">${r.family.emoji}</span>
         <div><div class="l">가정 환경 (부모의 재산 ${won(P.money)})</div><div class="v">${r.family.name}</div></div></div>
@@ -2891,6 +2893,7 @@ async function showTutorial(){
   busy=wasBusy; if(S && !S.ended) render();
 }
 const CHANGELOG = [
+  {b:24, d:'2026-11-30', items:["⚖️ 2세대 레거시: 아이의 재능은 한 번만 정해지고, 가정 환경 기준을 조정 (12억 이상 금수저, 5천만 이상 평범한 집)", "🔧 가문 연표에서 \"은퇴 후\"가 두 번 나오던 문제 수정"]},
   {b:23, d:'2026-11-30', items:["🔧 창이 떠 있을 때 키보드로 뒤 화면 버튼이 눌리던 문제 수정", "🔧 저장 데이터가 일부 손상되면 이어하기가 멈추던 문제 수정"]},
   {b:22, d:'2026-11-30', items:["📱 휴대폰에서 위쪽 버튼 글자가 줄바꿈되던 문제 수정"]},
   {b:21, d:'2026-11-30', items:["🔥 장르를 전향하면 새 장르에서 새로운 라이벌이 나타나요", "📱 떠난 장르의 라이벌은 옛 라이벌로 남고, 돌아가면 다시 만나요", "⚔️ 통산 승수·업적·보너스 점수는 모든 라이벌을 합쳐서 계산"]},
