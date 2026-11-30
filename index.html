@@ -736,12 +736,27 @@ document.addEventListener('click', e=>{ const b=e.target.closest('button'); if(b
 // 바깥 클릭·Esc로 닫아도 되는 창인지: 버튼이 하나뿐이거나, 마지막 버튼이 '닫기·취소·나중에' 같은 빠져나가기 버튼일 때만
 const CLOSE_WORDS = /^(닫기|취소|나중에|아직 아니다|건너뛰기)$/;
 let modalDismiss = null;   // 바깥 클릭 시 실행할 함수 (null이면 꼭 골라야 하는 창)
+// 창이 떠 있는 동안 뒤 화면은 키보드·클릭이 닿지 않게 막는다 (Tab으로 뒤 화면 버튼을 누르던 문제 방지)
+let modalInert = [], modalReturnFocus = null;
+function openModalLayer(){
+  modalReturnFocus = document.activeElement;
+  modalInert = [...document.body.children].filter(el => el.id!=='modal' && el.id!=='toast' && el.tagName!=='SCRIPT' && !el.inert);
+  modalInert.forEach(el => el.inert = true);
+  $('#modal').classList.add('show');
+  const first = $('#mChoices button:not([disabled])'); if(first) first.focus({preventScroll:true});
+}
+function closeModalLayer(){
+  $('#modal').classList.remove('show'); modalDismiss=null;
+  modalInert.forEach(el => el.inert = false); modalInert = [];
+  if(modalReturnFocus && document.contains(modalReturnFocus) && !modalReturnFocus.disabled) modalReturnFocus.focus({preventScroll:true});
+  modalReturnFocus = null;
+}
 function modal({title, html='', choices=[{label:'확인'}], kind=''}){
   return new Promise(res=>{
     const plain = l => String(l).replace(/<[^>]*>/g,'').trim();
     const last = choices.length-1;
     const dIdx = choices.length===1 ? 0 : CLOSE_WORDS.test(plain(choices[last].label)) && !choices[last].disabled ? last : -1;
-    modalDismiss = dIdx<0 ? null : () => { $('#modal').classList.remove('show'); modalDismiss=null; res(dIdx); };
+    modalDismiss = dIdx<0 ? null : () => { closeModalLayer(); res(dIdx); };
     $('#modal .modal').dataset.kind = kind;
     if(/^🏆 승리/.test(title)) SFX.play('win');
     else if(/^💀 패배/.test(title)) SFX.play('lose');
@@ -757,10 +772,10 @@ function modal({title, html='', choices=[{label:'확인'}], kind=''}){
       const b=document.createElement('button');
       b.className='choice'; b.disabled=!!c.disabled;
       b.innerHTML=`<b>${c.label}</b>${c.desc?`<small>${c.desc}</small>`:''}`;
-      b.onclick=()=>{ $('#modal').classList.remove('show'); modalDismiss=null; res(i); };
+      b.onclick=()=>{ closeModalLayer(); res(i); };
       box.appendChild(b);
     });
-    $('#modal').classList.add('show');
+    openModalLayer();
   });
 }
 const info = (title, html, kind='') => modal({title, html, kind});
@@ -2876,6 +2891,7 @@ async function showTutorial(){
   busy=wasBusy; if(S && !S.ended) render();
 }
 const CHANGELOG = [
+  {b:23, d:'2026-11-30', items:["🔧 창이 떠 있을 때 키보드로 뒤 화면 버튼이 눌리던 문제 수정", "🔧 저장 데이터가 일부 손상되면 이어하기가 멈추던 문제 수정"]},
   {b:22, d:'2026-11-30', items:["📱 휴대폰에서 위쪽 버튼 글자가 줄바꿈되던 문제 수정"]},
   {b:21, d:'2026-11-30', items:["🔥 장르를 전향하면 새 장르에서 새로운 라이벌이 나타나요", "📱 떠난 장르의 라이벌은 옛 라이벌로 남고, 돌아가면 다시 만나요", "⚔️ 통산 승수·업적·보너스 점수는 모든 라이벌을 합쳐서 계산"]},
   {b:20, d:'2026-11-30', items:["🎬 승부처 선택: 라이벌전·토너먼트의 마지막 세트나 벼랑 끝에서 승부수를 던질지 골라요", "🎖️ 랭킹 배지 19종: 이번 인생의 기록으로 얻은 배지를 이름 옆에 3개까지", "🏅 업적 2종 추가: 강심장, 인생은 한 방"]},
@@ -3082,7 +3098,23 @@ function attachMeta(){
   S.popMeta=()=>perG(g=>S.meta[g]*COUNTRIES[S.country].pref[g]);
 }
 function save(){ if(S && !S.ended){ const c={...S}; delete c.popMeta; storeSet('pg_save', c); } }
-function loadGame(){ const s=storeGet('pg_save'); if(!s) return; S=s; attachMeta(); $('#start').classList.add('hide'); $('#game').classList.remove('hide'); lastLogShown=null; render(); }
+// 저장 데이터가 일부만 남아 있으면 이어하기가 멈추던 문제: 필수 항목을 확인하고, 깨진 저장은 버린 뒤 안내한다
+function validSave(s){
+  return !!s && typeof s==='object' && typeof s.name==='string' && typeof s.age==='number'
+    && !!s.flags && typeof s.flags==='object' && !!s.trophies && typeof s.trophies==='object';
+}
+function dropBrokenSave(){
+  S=null; storeSet('pg_save', null);
+  showToast('저장 데이터가 손상되어 이어할 수 없어요. 새 인생으로 시작해 주세요.');
+  showStart();
+}
+function loadGame(){
+  const s=storeGet('pg_save'); if(!s) return;
+  if(!validSave(s)) return dropBrokenSave();
+  S=s;
+  try{ attachMeta(); }catch(e){ return dropBrokenSave(); }
+  $('#start').classList.add('hide'); $('#game').classList.remove('hide'); lastLogShown=null; render();
+}
 
 /* ================= 렌더 ================= */
 const STAT_COLORS = {phys:'#ff7a59', macro:'#4f8cff', mental:'#a46bff', health:'#3ecf8e', pop:'#ffd166', edu:'#5bc0eb'};
