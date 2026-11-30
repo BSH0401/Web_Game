@@ -223,6 +223,8 @@ details.others summary{cursor:pointer;color:var(--muted);font-size:12.5px;paddin
 .react{height:170px;border-radius:12px;display:grid;place-items:center;font-size:30px;font-weight:900;background:#1a2133;border:1px solid var(--line);cursor:pointer}
 .react.go{background:#5a1b25;border-color:var(--bad);color:#fff;font-size:64px}
 .apmn{font-size:56px;font-weight:900;text-align:center;margin:6px 0}
+.coach{background:var(--panel2);border-left:3px solid var(--accent);border-radius:8px;padding:9px 12px;line-height:1.6}
+.coachr{font-size:13px;text-align:center}
 .lgbtn{width:100%;margin-top:14px;background:linear-gradient(90deg,#3ecf8e,#4f8cff);padding:12px 16px;text-align:left}
 .lgbtn small{display:block;font-weight:500;font-size:12px;opacity:.9}
 .wkcard{background:var(--panel2);border:1px solid #3a3466;border-radius:12px;padding:9px 11px;margin:12px 0;font-size:13px}
@@ -418,9 +420,9 @@ const GENRES = {
     w:{phys:.30, macro:.45, mental:.25},
     desc:'운영·팀워크가 중요. 연봉이 높고 경쟁이 치열하다.',
     tactics:[
-      {label:'⚡ 한타 각 보기', desc:'피지컬로 승부. 고위험 고수익', mod:()=>(S.phys-60)/140 + rand(-.18,.18)},
-      {label:'🧠 운영으로 굴리기', desc:'운영 능력 활용. 안정적', mod:()=>(S.macro-60)/180 + rand(-.05,.05)},
-      {label:'🎯 상대 에이스 봉쇄', desc:'멘탈 싸움. 중간 위험', mod:()=>(S.mental-60)/160 + rand(-.1,.1)},
+      {label:'⚡ 한타 각 보기', desc:'피지컬로 승부. 고위험 고수익', st:'phys', off:60, div:140, sp:.18},
+      {label:'🧠 운영으로 굴리기', desc:'운영 능력 활용. 안정적', st:'macro', off:60, div:180, sp:.05},
+      {label:'🎯 상대 에이스 봉쇄', desc:'멘탈 싸움. 중간 위험', st:'mental', off:60, div:160, sp:.1},
     ],
     win:['거대 수호자 앞 한타 대승! 그대로 밀고 들어갔다.','초반 솔로킬로 스노우볼을 굴렸다.','고대 용 스틸 성공! 짜릿한 역전승!','완벽한 시야 장악으로 상대를 질식시켰다.','백도어 성공! 관중석이 뒤집어졌다.'],
     lose:['한타 한 번에 무너졌다...','상대 정글러에게 초반부터 휘둘렸다.','고대 용을 스틸당하며 역전패.','운영 싸움에서 밀려 천천히 졌다.','교전 판단 미스가 뼈아팠다.']
@@ -430,9 +432,9 @@ const GENRES = {
     w:{phys:.60, macro:.15, mental:.25},
     desc:'반응속도(피지컬)가 전부. 전성기가 빠르고 짧다.',
     tactics:[
-      {label:'💥 엔트리 돌격', desc:'피지컬로 첫 킬을 딴다. 고위험', mod:()=>(S.phys-60)/130 + rand(-.18,.18)},
-      {label:'🛰️ 정보전 & 리테이크', desc:'운영으로 침착하게. 안정적', mod:()=>(S.macro-55)/180 + rand(-.05,.05)},
-      {label:'🧊 클러치를 믿어라', desc:'멘탈 승부. 극단적 결과', mod:()=>(S.mental-60)/120 + rand(-.25,.25)},
+      {label:'💥 엔트리 돌격', desc:'피지컬로 첫 킬을 딴다. 고위험', st:'phys', off:60, div:130, sp:.18},
+      {label:'🛰️ 정보전 & 리테이크', desc:'운영으로 침착하게. 안정적', st:'macro', off:55, div:180, sp:.05},
+      {label:'🧊 클러치를 믿어라', desc:'멘탈 승부. 극단적 결과', st:'mental', off:60, div:120, sp:.25},
     ],
     maps:['헤이븐 시티','더스트 포트','아이스박스 랩','사막 기지','네온 타워','폐공장'],
     win:['에이스 클러치! 1:4 역전 라운드','완벽한 리테이크','오퍼 2연속 헤드샷','에코 라운드 승리로 흐름을 잡았다'],
@@ -445,9 +447,9 @@ const GENRES = {
     desc:'1:1 개인전. 실력이 그대로 결과로 나온다. 리그가 축소될 위험이 있다.',
     solo:.25, drift:[.8,1.12],
     tactics:[
-      {label:'⚔️ 초반 러시', desc:'손빠르기로 끝낸다. 고위험', mod:()=>(S.phys-60)/140 + rand(-.2,.2)},
-      {label:'🏗️ 확장 운영', desc:'자원으로 찍어 누른다. 안정적', mod:()=>(S.macro-60)/170 + rand(-.05,.05)},
-      {label:'🎭 심리전 페이크', desc:'상대의 판단을 흔든다', mod:()=>(S.mental-60)/150 + rand(-.15,.15)},
+      {label:'⚔️ 초반 러시', desc:'손빠르기로 끝낸다. 고위험', st:'phys', off:60, div:140, sp:.2},
+      {label:'🏗️ 확장 운영', desc:'자원으로 찍어 누른다. 안정적', st:'macro', off:60, div:170, sp:.05},
+      {label:'🎭 심리전 페이크', desc:'상대의 판단을 흔든다', st:'mental', off:60, div:150, sp:.15},
     ],
     maps:['로스트 템플','블레이드 캐년','서킷 브레이커','폴라 나이트','크로스 게임'],
     win:['앞마당 확장 후 물량으로 압살','드랍십 견제로 일꾼을 초토화','완벽한 타이밍 러시 성공','상대 빌드를 정확히 읽고 카운터'],
@@ -460,9 +462,9 @@ const GENRES = {
     desc:'오래 할 수 있는 장인의 길. 나이가 들수록 노련해진다. 상금은 적지만 팬층이 단단하다.',
     solo:.4, pay:.6, decay:.4, drift:[.9,1.12],
     tactics:[
-      {label:'🔥 러시 다운', desc:'쉴 틈 없이 몰아친다. 고위험', mod:()=>(S.phys-60)/140 + rand(-.18,.18)},
-      {label:'🛡️ 견제와 딜레이 캐치', desc:'침착하게 빈틈을 노린다. 안정적', mod:()=>(S.macro-55)/170 + rand(-.05,.05)},
-      {label:'🧠 읽기 싸움', desc:'상대의 다음 수를 읽는다. 극단적', mod:()=>(S.mental-60)/120 + rand(-.25,.25)},
+      {label:'🔥 러시 다운', desc:'쉴 틈 없이 몰아친다. 고위험', st:'phys', off:60, div:140, sp:.18},
+      {label:'🛡️ 견제와 딜레이 캐치', desc:'침착하게 빈틈을 노린다. 안정적', st:'macro', off:55, div:170, sp:.05},
+      {label:'🧠 읽기 싸움', desc:'상대의 다음 수를 읽는다. 극단적', st:'mental', off:60, div:120, sp:.25},
     ],
     win:['퍼펙트 KO!','체력 1픽셀 남기고 역전!','10히트 콤보 작렬','완벽한 딜레이 캐치'],
     lose:['상대 잡기에 연속으로 당했다','콤보 실수가 뼈아팠다','읽기 싸움에서 졌다','타임오버 판정패'],
@@ -474,9 +476,9 @@ const GENRES = {
     desc:'운 요소가 커서 결과가 들쭉날쭉하다. 방송 효율이 좋아 스트리머로 전환하기 유리하다.',
     solo:.6, variance:.55, streamMul:1.4, drift:[.84,1.14],
     tactics:[
-      {label:'🪂 핫드랍 교전', desc:'초반부터 킬을 쓸어 담는다. 고위험', mod:()=>(S.phys-60)/140 + rand(-.25,.25)},
-      {label:'🗺️ 자기장 운영', desc:'안전지대를 먼저 잡는다. 안정적', mod:()=>(S.macro-60)/170 + rand(-.05,.05)},
-      {label:'🫥 존버 플레이', desc:'끝까지 살아남는다', mod:()=>(S.mental-60)/150 + rand(-.1,.1)},
+      {label:'🪂 핫드랍 교전', desc:'초반부터 킬을 쓸어 담는다. 고위험', st:'phys', off:60, div:140, sp:.25},
+      {label:'🗺️ 자기장 운영', desc:'안전지대를 먼저 잡는다. 안정적', st:'macro', off:60, div:170, sp:.05},
+      {label:'🫥 존버 플레이', desc:'끝까지 살아남는다', st:'mental', off:60, div:150, sp:.1},
     ],
     win:['자기장 운이 따랐다','마지막 1:1 교전 승리','고지대 선점 성공','풀 파티 섬멸'],
     lose:['초반 교전에서 전멸','자기장에 갇혀 쓸려나갔다','3파전 사이에 끼였다','차량 이동 중 저격당했다']
@@ -1105,27 +1107,74 @@ const MINI = {
 };
 function playMini(g){ const [t,h,fn]=MINI[g]; return miniRun(t, h, fn); }
 
+/* ================= 감독의 작전 조언 ================= */
+// 상대의 빈틈. 장르마다 작전 1·2·3번이 잘 통하는 상대 유형
+const SCOUT = {
+  moba:[['상대가 요즘 한타에서 자꾸 엇박자를 낸다.','상대 딜러가 앞 포지션을 너무 자주 잡더군.','상대는 교전 호흡이 덜 맞았어. 붙으면 흔들린다.'],
+        ['상대는 시야 관리가 허술하다.','상대가 조급해. 오래 끌면 실수가 나온다.','상대는 중반 운영에서 늘 골드가 새더라.'],
+        ['상대는 에이스 한 명에게 너무 기댄다.','상대 에이스만 지우면 나머지는 조용해진다.','상대 에이스가 압박에 약하다는 분석이 나왔어.']],
+  fps:[['상대는 초반 교전 반응이 늦다.','상대 수비 자리가 늘 똑같더군. 먼저 치면 된다.','상대가 피스톨 라운드부터 얼어 있을 때가 많아.'],
+       ['상대는 정보 없이 무작정 들어온다.','상대 공격 패턴을 다 읽어 놨다. 기다렸다 되찾으면 돼.','상대는 설치한 뒤에 빈틈이 크다.'],
+       ['상대는 마지막 한두 명이 남으면 손이 떨린다.','접전 라운드만 가면 상대가 무너지더군.','상대 멘탈이 요즘 불안하다. 끝까지 버티면 이긴다.']],
+  rts:[['상대가 배를 째는 빌드를 즐겨 쓴다.','상대 초반 정찰이 늦어. 허를 찌를 수 있다.','상대는 초반 병력 컨트롤이 약하다.'],
+       ['상대는 초반 올인을 안 한다. 마음 놓고 커도 돼.','상대는 후반 물량전 경험이 적다.','상대 자원 관리가 엉성하더군. 길게 가면 벌어진다.'],
+       ['상대는 정찰한 걸 그대로 믿는 편이야.','상대가 요즘 의심이 많아. 흔들면 알아서 꼬인다.','상대는 예상 밖의 빌드에 대처가 느리다.']],
+  fight:[['상대는 구석에 몰리면 손이 굳는다.','상대는 첫 공격을 막고 나서 방심해.','상대 대공이 늦더군. 계속 붙어라.'],
+         ['상대가 공격을 무리하게 이어 간다.','상대는 큰 기술을 헛치는 버릇이 있다.','상대가 조급해. 거리만 지키면 먼저 들어온다.'],
+         ['상대 기상 패턴이 늘 똑같다.','상대는 위기에 몰리면 꼭 뛴다.','상대 습관을 다 적어 놨다. 다음 수가 보일 거야.']],
+  br:[['상대는 초반 교전을 피하기만 한다.','상대 착지 지점이 늘 같아. 거기서 잡자.','상대는 무기를 챙기기 전이 가장 약하다.'],
+      ['상대는 자기장을 늘 늦게 탄다.','이번 맵은 고지대를 먼저 잡는 쪽이 유리하다.','상대는 이동 동선이 엉망이더군.'],
+      ['상대들이 초반부터 서로 물어뜯을 분위기야.','오늘은 다들 공격적이다. 조용히 있으면 알아서 줄어든다.','상대는 막판까지 가면 조급해진다.']],
+};
+const COACH_OPEN = {
+  rival:['또 그 친구군. 서로 속속들이 아는 사이지.','라이벌전이다. 작은 차이가 승부를 가른다.','저쪽도 널 이기려고 밤을 새웠을 거다.'],
+  final:['여기까지 왔다. 마지막 한 경기야.','결승이라고 다를 것 없다. 하던 대로 하자.','트로피가 눈앞이다. 집중하자.'],
+  under:['솔직히 상대가 한 수 위다. 그래도 길은 있어.','다들 우리가 질 거라고 하더군. 뒤집어 보자.','강팀이지만 빈틈이 없는 팀은 없다.'],
+  fav:['전력은 우리가 앞선다. 방심만 하지 마라.','이길 경기는 확실히 잡고 가자.','우리 할 것만 하면 된다.'],
+  even:['팽팽한 경기가 될 거다.','영상을 밤새 돌려 봤다.','작전 하나로 갈릴 경기야.','컨디션은 좋아 보이는군. 그럼 시작하자.'],
+};
+const COACH_SURE = ['확신한다. <b>‘T’</b>, 이걸로 가자.','고민할 것 없다. 답은 <b>‘T’</b>.','이번 경기는 무조건 <b>‘T’</b>. 내 말을 믿어 봐.'];
+const COACH_MAYBE = ['아마도… <b>‘T’</b> 쪽이 나아 보인다.','감이긴 한데, <b>‘T’</b> 어떨까?','확실하진 않지만 나라면 <b>‘T’</b> 쪽을 고르겠다.'];
+const tacName = t => t.label.replace(/^\S+\s/,'');
+/** 이번 경기의 작전별 기댓값과 감독의 조언. 확신할 때 85%, 망설일 때 60% 확률로 최적의 작전을 짚는다 */
+function coachPlan(opp, stage, pct, nat){
+  const T = GENRES[S.genre].tactics;
+  const raw = T.map(t=>(S[t.st]-t.off)/t.div), avg = raw.reduce((a,b)=>a+b,0)/T.length;
+  const fit = shuffle([.15, 0, -.1]);   // 상대와의 상성. 능력치가 높은 쪽도 절반만큼 유리
+  const exp = raw.map((v,i)=>avg + (v-avg)*.5 + fit[i]);
+  const best = exp.indexOf(Math.max(...exp));
+  const sure = chance(.55), right = chance(sure ? .85 : .6);
+  const say = right ? best : pick([0,1,2].filter(i=>i!==best));
+  const open = opp.rival ? 'rival' : /결승/.test(stage) ? 'final' : pct<40 ? 'under' : pct>65 ? 'fav' : 'even';
+  const text = `${pick(COACH_OPEN[open])} ${pick(SCOUT[S.genre][say])} ${pick(sure?COACH_SURE:COACH_MAYBE).replace('T', tacName(T[say]))}`;
+  return {best, say, exp, sure, text, who: nat ? '국가대표 감독' : '감독'};
+}
+let lastScore = [0,0];   // 직전 주요 경기의 세트 스코어
 async function featured(opp, stage, bo, weight=1, nat=null){
   const g=S.genre, G=GENRES[g], need=Math.ceil(bo/2);
   const base = nat ? winProbR(nat.rating, opp) : winProb(opp);
   const myName = nat ? nat.name : S.team.name;
-  let mod=0, tName='', perf=null;
+  let mod=0, tName='', perf=null, plan=null;
+  const V = G.variance;
+  // 라이벌전: 서로를 잘 알아 전력 차이가 좁혀지고, 상대전적에서 밀리는 쪽이 더 독하게 준비한다
+  const rvProb = e => clamp(.5 + e*RV_EDGE*V - rvGrudge(), .25, .75);
   if(S.injury>0){
     tName='부상으로 결장';
   } else {
-    const pct=Math.round(clamp(.5+(base-.5)*G.variance,.05,.95)*100);
+    const pct=Math.round((opp.rival ? rvProb(base-.5) : clamp(.5+(base-.5)*V,.05,.95))*100);
+    plan = coachPlan(opp, stage, pct, nat);
     const i = await modal({title:`🏟️ ${stage}`, html:`
       <div class="vs"><span>${esc(myName)}</span><span class="mid">VS</span><span>${esc(opp.name)}</span></div>
       <div class="prob"><i style="width:${pct}%"></i></div>
       <p class="muted">예상 승률 <b style="color:var(--text)">${pct}%</b> · ${bo}판 ${need}선승제 · 상대 전력 ${opp.rating}</p>
-      ${g==='br'?'<p class="muted">라운드마다 상대 팀보다 높은 순위를 차지하면 승리</p>':''}<p>감독: "오늘 작전은 네가 정해라."</p>`, choices:G.tactics.map(t=>({label:t.label,desc:t.desc})), kind:'match'});
-    mod=G.tactics[i].mod(); tName=G.tactics[i].label;
+      ${g==='br'?'<p class="muted">라운드마다 상대 팀보다 높은 순위를 차지하면 승리</p>':''}${opp.rival?`<p class="muted">🔥 상대전적 <b style="color:var(--text)">${S.rv.h2h.w}승 ${S.rv.h2h.l}패</b> · 서로를 너무 잘 알아서 전력 차이가 크게 좁혀진다</p>`:''}<p class="coach"><b>📋 ${plan.who}</b> “${plan.text}”</p>`, choices:G.tactics.map(t=>({label:t.label,desc:t.desc})), kind:'match'});
+    const t=G.tactics[i]; mod=plan.exp[i]+rand(-t.sp,t.sp); tName=t.label; plan.mine=i;
     if(miniOn()){ perf = await playMini(g); mod += (perf-.5)*.2; if(perf>=.9) S.mini90=(S.mini90||0)+1; }
   }
-  const p=clamp(.5 + (base+mod-.5)*G.variance, .05, .95);
+  const p=opp.rival ? rvProb(base+mod-.5) : clamp(.5 + (base+mod-.5)*V, .05, .95);
   let w=0,l=0,n=1; const lines=[];
   while(w<need && l<need){ const win=chance(p); win?w++:l++; lines.push(setLine(g,n++,win)); }
-  const win = w===need;
+  const win = w===need; lastScore=[w,l];
   win ? S.mw++ : S.ml++;
   let pog=false;
   if(win && S.injury<=0 && chance(clamp(.2+(pw()-60)/60,.05,.7))){ pog=true; S.pogs++; }
@@ -1135,6 +1184,7 @@ async function featured(opp, stage, bo, weight=1, nat=null){
   await modal({title: win?'🏆 승리!':'💀 패배', html:`
     <p class="muted" style="text-align:center">${esc(stage)} · 작전: ${tName}${perf!=null?` · 🕹️ 미니게임 ${Math.round(perf*100)}점 (승률 ${perf>=.5?'+':''}${Math.round((perf-.5)*20)}%)`:''}</p>
     <div class="score">${w} : ${l}</div><ul class="pbp">${lines.join('')}</ul>
+    ${plan?`<p class="muted coachr">📋 ${plan.say===plan.best?'감독의 판단 적중!':'감독의 판단이 빗나갔다.'} 가장 잘 통하는 작전은 <b>${tacName(G.tactics[plan.best])}</b>${plan.mine===plan.best?' · 🎯 나도 정답을 골랐다':''}</p>`:''}
     ${pog?'<p class="pog">🌟 POG(Player of the Game) 선정!</p>':''}`, choices:[{label:'계속'}], kind: win?'win':'lose'});
   return win;
 }
@@ -1147,6 +1197,8 @@ function rvNews(t, show=true){
   const R=S.rv; R.news.push({age:S.age, text:t});
   if(S.flags.rivalMet && show) log(`📰 ${t}`,'','news');
 }
+const RV_EDGE = .4;   // 라이벌전에서 전력·작전·미니게임 차이가 반영되는 비율
+const rvGrudge = () => clamp((S.rv.h2h.w-S.rv.h2h.l)*.025, -.1, .1);   // 앞서고 있으면 다음 경기가 더 어렵다
 const rvActive = () => S.rv && !S.rv.retired && !S.rv.mil;
 const rvSameLeague = () => rvActive() && S.rv.tier==='1군' && S.genre===S.rv.genre && S.tier==='1군' && !S.abroad && S.rv.team && S.team && S.rv.team.name!==S.team.name;
 function rvAfter(){
@@ -1163,6 +1215,11 @@ function rivalTurn(){
   const age=S.age;
   if(age<23) R.pw += (R.cap-R.pw)*.075 + rand(-1,1.5);
   else R.pw -= (R.genre==='fps'?.35:.2)*(age-22) + rand(-.6,.6);
+  // 서로 자극을 받는다: 내가 앞서 나가면 라이벌도 따라붙고, 너무 앞선 라이벌은 잠시 주춤한다
+  if(S.flags.rivalMet && S.genre===R.genre){
+    const gap = pw()-R.pw;
+    if(gap>3) R.pw += (gap-3)*.22; else if(gap<-8) R.pw += (gap+8)*.1;
+  }
   R.pw = clamp(R.pw, 5, 99); R.peak = Math.max(R.peak, R.pw);
   if(!R.genre) return;
   if(!R.team && age>=16 && R.pw>=46){
@@ -1182,11 +1239,12 @@ function rivalTurn(){
     const nm = S.q===1 ? '스프링' : '서머';
     const blocked = S.genre===R.genre && S.lastChamp===`${age}-${nm}` && !S.abroad;   // 같은 리그에 우승팀은 하나
     const str = .6*R.team.rating + .4*R.pw;
-    if(!blocked && S.rvLostFinal!==`${age}-${nm}` && chance(clamp(1/(1+Math.exp(-(str-78)/5))*.32, .01, .3))){
+    const chase = S.flags.rivalMet ? clamp(1 + (myWins()-rvWins())*.15, 1, 2.5) : 1;   // 우승 수에서 밀리면 더 독하게 쫓아온다
+    if(!blocked && S.rvLostFinal!==`${age}-${nm}` && chance(clamp(1/(1+Math.exp(-(str-78)/5))*.32*chase, .01, .6))){
       R.trophies.league.push(`${age}세 ${nm}`); R.yearChamp=true;
       rvNews(`🏆 라이벌 ${R.name} 선수의 ${R.team.name}, ${nm} 우승!`);
     }
-    if(S.q===3 && R.yearChamp && S.lastWorlds!==age && chance(clamp(.1+(R.pw-72)/100,.03,.25))){
+    if(S.q===3 && R.yearChamp && S.lastWorlds!==age && chance(clamp((.1+(R.pw-72)/100)*chase,.03,.5))){
       R.trophies.worlds.push(`${age}세`); rvNews(`🌍 라이벌 ${R.name} 선수, 월드 챔피언 등극!`);
     }
   }
@@ -1211,8 +1269,9 @@ function rvOpp(){
 function rvRecord(win, where){
   const R=S.rv;
   win ? R.h2h.w++ : R.h2h.l++;
-  if(win) hist(`${where}에서 라이벌 ${R.name} 선수에게 완승`,'good');
-  else hist(`${where}에서 라이벌 ${R.name} 선수에게 패배`,'bad');
+  const [w,l]=lastScore, close=Math.abs(w-l)===1;
+  if(win) hist(`${where}에서 라이벌 ${R.name} 선수에게 ${w}:${l} ${close?'신승':'완승'}`,'good');
+  else hist(`${where}에서 라이벌 ${R.name} 선수에게 ${w}:${l} ${close?'석패':'패배'}`,'bad');
 }
 async function rivalIntro(){
   const R=S.rv; S.flags.rivalMet=true;
@@ -1270,7 +1329,7 @@ async function playoffs(name){
   if(!(await featured(randomOpp(), `${name} 플레이오프 4강`, 5, 2))){ log(`${name} 4강 탈락`,'','bad'); return; }
   const fin={name:pick(teamsFor(S.genre).filter(x=>x.name!==S.team.name).slice(0,3)).name, rating:ri(74,84)+leagueOff(S.genre)};
   if(S.abroad) fin.name=pick(WORLD.filter(x=>x!==S.team.name));
-  const rvFinal = rvSameLeague() && chance(.5);
+  const rvFinal = rvSameLeague() && chance(.65);
   const finOpp = rvFinal ? rvOpp() : fin;
   const finWin = await featured(finOpp, `${name} 결승전${rvFinal?' · 라이벌전 🔥':''}`, 5, 3);
   if(rvFinal) rvRecord(finWin, `${name} 결승`);
@@ -1857,7 +1916,7 @@ const ACHS = [
   {id:'events40', cat:'collect', ic:'📖', name:'이야기 수집가', desc:'서로 다른 이벤트 40종 보기', meta:true, test:c=>EVENTS.filter(e=>c.events[e.id]).length>=40},
   // 재미
   {id:'scammed', cat:'fun', ic:'😵', name:'사회 초년생', desc:'입단 테스트 사기 당하기', test:()=>H(/사기 피해/)},
-  {id:'rivalwin', cat:'fun', ic:'🔥', name:'라이벌 격파', desc:'라이벌 맞대결에서 완승', test:()=>H(/라이벌 .* 완승/)},
+  {id:'rivalwin', cat:'fun', ic:'🔥', name:'라이벌 격파', desc:'라이벌 맞대결에서 승리', test:()=>H(/라이벌 .* (완승|신승)/)},
   {id:'rivalh2h', cat:'fun', ic:'⚔️', name:'숙명의 맞대결', desc:'라이벌과 공식전에서 10번 만나기', test:()=>!!S.rv&&S.rv.h2h.w+S.rv.h2h.l>=10},
   {id:'daily1', cat:'fun', ic:'📅', name:'오늘의 도전자', desc:'오늘의 시드를 끝까지 플레이하기', end:true, test:()=>!!S.daily},
   {id:'arcade', cat:'fun', ic:'🕹️', name:'오락실의 전설', desc:'오락실의 전설을 꺾기', test:()=>H(/오락실의 전설을 꺾다/)},
@@ -2442,7 +2501,7 @@ const TUTORIAL = [
     <p class="muted">화면 위쪽 <b>목표 박스</b>가 지금 해야 할 일을 알려줘요. 그대로 따라가면 돼요.</p>`},
   {ic:'⭐', t:'알아두면 좋은 것', h:`
     <ul class="tut-list"><li>⭐ <b>특수훈련</b>은 인생에 5번만! 결정적인 순간에 쓰세요</li>
-    <li>🏟️ 중요한 경기에서는 <b>작전</b>을 직접 골라요 (고위험·안정형·심리전)</li>
+    <li>🏟️ 중요한 경기에서는 <b>작전</b>을 직접 골라요 (고위험·안정형·심리전). 감독의 조언은 참고하되 늘 맞는 건 아니에요</li>
     <li>🏅 1군에서 잘하면 <b>국가대표</b>로 아시안게임·네이션스컵에 나가요</li>
     <li>🇰🇷 한국은 26살에 입영 통지가 와요. <b>아시안게임 금메달</b>이면 병역 특례!</li></ul>
     <p class="muted">이 안내는 오른쪽 위 <b>❓ 도움말</b>에서 언제든 다시 볼 수 있어요.</p>`},
@@ -2460,6 +2519,7 @@ async function showTutorial(){
   busy=wasBusy; if(S && !S.ended) render();
 }
 const CHANGELOG = [
+  {b:17, d:'2026-11-30', items:["📋 감독이 경기마다 상대를 분석해 작전을 추천 (확신할 때일수록 잘 맞아요)", "🎯 상대에 따라 최적의 작전이 달라지고, 경기 후 정답을 알려줘요", "🔥 라이벌전이 더 팽팽하게: 전력 차이가 좁혀지고 라이벌도 나를 따라 성장"]},
   {b:16, d:'2026-11-26', items:["🔧 게임을 시작하면 화면이 어둡게 가려지던 문제 수정"]},
   {b:15, d:'2026-11-26', items:['👨‍👦 2세대 레거시: 은퇴 후 내 아이로 다음 인생을 이어가요 (재능·재산·장르 감각 상속)','🔥 라이벌도 2세로 돌아온다, 가문 전용 이벤트 3종','🌳 가문 연표와 가문 총점, 업적 3종 추가']},
   {b:14, d:'2026-11-26', items:['📋 주간 도전과제: 매주 월요일 새 과제 3개 (쉬움·보통·어려움)','🎟️ 과제를 깨면 다음 인생 특수훈련 +1 티켓','🏅 업적 「주간 올클리어」 추가']},
