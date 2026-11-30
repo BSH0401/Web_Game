@@ -818,7 +818,7 @@ async function doSpecial(){
   if(busy || S.ended || S.special<=0) return;
   busy=true; render();
   const i = await modal({title:`⭐ 특수훈련 (남은 횟수 ${S.special}/${spMax()})`,
-    html:'<p>인생에 단 5번! 이번 분기를 특수훈련에 쏟는다.</p><p class="muted">한 번 쓰면 되돌릴 수 없어요. 결정적인 순간을 위해 아껴두는 것도 전략이에요.</p>',
+    html:`<p>인생에 단 ${spMax()}번! 이번 분기를 특수훈련에 쏟는다.</p><p class="muted">한 번 쓰면 되돌릴 수 없어요. 결정적인 순간을 위해 아껴두는 것도 전략이에요.</p>`,
     choices:[...SPECIALS.map(sp=>({label:`${sp.icon} ${sp.label}`, desc:sp.desc, disabled:!sp.ok()})), {label:'취소'}]});
   if(i>=SPECIALS.length){ busy=false; render(); return; }
   const sp=SPECIALS[i]; S.special--; S.specialUsed=(S.specialUsed||0)+1;
@@ -1167,7 +1167,7 @@ async function featured(opp, stage, bo, weight=1, nat=null){
       <div class="vs"><span>${esc(myName)}</span><span class="mid">VS</span><span>${esc(opp.name)}</span></div>
       <div class="prob"><i style="width:${pct}%"></i></div>
       <p class="muted">예상 승률 <b style="color:var(--text)">${pct}%</b> · ${bo}판 ${need}선승제 · 상대 전력 ${opp.rating}</p>
-      ${g==='br'?'<p class="muted">라운드마다 상대 팀보다 높은 순위를 차지하면 승리</p>':''}${opp.rival?`<p class="muted">🔥 상대전적 <b style="color:var(--text)">${S.rv.h2h.w}승 ${S.rv.h2h.l}패</b> · 서로를 너무 잘 알아서 전력 차이가 크게 좁혀진다</p>`:''}<p class="coach"><b>📋 ${plan.who}</b> “${plan.text}”</p>`, choices:G.tactics.map(t=>({label:t.label,desc:t.desc})), kind:'match'});
+      ${g==='br'?'<p class="muted">라운드마다 상대 팀보다 높은 순위를 차지하면 승리</p>':''}${opp.rival?`<p class="muted">🔥 상대전적 <b style="color:var(--text)">${S.rv.h2h.w}승 ${S.rv.h2h.l}패</b> · 서로를 너무 잘 알아서 전력 차이가 크게 좁혀진다<br>🎁 이기면 인기·숙련도·멘탈·상금${(S.rv.streak||0)>0?` (${S.rv.streak+1}연승 도전!)`:(S.rv.streak||0)<=-2?' (설욕 보너스!)':''}</p>`:''}<p class="coach"><b>📋 ${plan.who}</b> “${plan.text}”</p>`, choices:G.tactics.map(t=>({label:t.label,desc:t.desc})), kind:'match'});
     const t=G.tactics[i]; mod=plan.exp[i]+rand(-t.sp,t.sp); tName=t.label; plan.mine=i;
     if(miniOn()){ perf = await playMini(g); mod += (perf-.5)*.2; if(perf>=.9) S.mini90=(S.mini90||0)+1; }
   }
@@ -1266,12 +1266,39 @@ function rvOpp(){
   const R=S.rv;
   return {name:`🔥 ${R.team.name}`, rating:Math.round(.55*R.team.rating+.45*R.pw)-2, rival:true};   // 라이벌은 나를 상대로 더 집중한다
 }
-function rvRecord(win, where){
+async function rvRecord(win, where, final=false){
   const R=S.rv;
   win ? R.h2h.w++ : R.h2h.l++;
   const [w,l]=lastScore, close=Math.abs(w-l)===1;
   if(win) hist(`${where}에서 라이벌 ${R.name} 선수에게 ${w}:${l} ${close?'신승':'완승'}`,'good');
   else hist(`${where}에서 라이벌 ${R.name} 선수에게 ${w}:${l} ${close?'석패':'패배'}`,'bad');
+  await rvReward(win, final);
+}
+const RV_TICKETS = [5,10];   // 라이벌전 통산 승수 → 특수훈련 +1
+const rvScore = () => S.rv ? S.rv.h2h.w*50 + (S.rv.finalWins||0)*100 : 0;
+/** 라이벌전 보상: 이기면 인기·숙련도·멘탈·상금(연승이면 더 크게), 져도 배우는 게 있다 */
+async function rvReward(win, final){
+  const R=S.rv, prev=R.streak||0, b=snap();
+  if(!win){
+    R.streak = prev<0 ? prev-1 : -1;
+    fx({skill:1, macro:1});
+    log(`📓 라이벌 ${esc(R.name)} 선수에게 졌지만 배운 것이 있다.`, diffHtml(b,snap()));
+    return;
+  }
+  R.streak = prev>0 ? prev+1 : 1; R.bestStreak=Math.max(R.bestStreak||0, R.streak);
+  if(final) R.finalWins=(R.finalWins||0)+1;
+  const mul = 1 + Math.min(R.streak-1,3)*.25, cash=Math.round((final?500:200)*mul);
+  fx({pop:(final?5:3)*mul, skill:1.5, mental:2, money:cash}); S.earned+=cash;
+  const lines=[];
+  if(R.streak>=2) lines.push(`🔥 <b>${R.streak}연승!</b> 인기·상금 +${Math.round((mul-1)*100)}%`);
+  if(prev<=-2){ fx({mental:4, pop:3}); lines.push(`😤 <b>설욕!</b> ${-prev}연패를 끊어 멘탈과 인기가 더 올랐다`); hist(`라이벌 ${R.name} 선수 상대 ${-prev}연패를 끊다`,'good'); }
+  if(R.streak===3) hist(`라이벌 ${R.name} 선수의 천적으로 불리다 (3연승)`,'key');
+  if(RV_TICKETS.includes(R.h2h.w)){ S.specialMax=spMax()+1; S.special++; lines.push(`🎟️ <b>라이벌전 통산 ${R.h2h.w}승!</b> 특수훈련 +1`); hist(`라이벌전 통산 ${R.h2h.w}승 달성`,'key'); }
+  const chips=diffHtml(b,snap());
+  log(`🔥 라이벌 ${esc(R.name)} 선수를 꺾었다! 상금 ${won(cash)}`, chips, 'key');
+  const next=RV_TICKETS.find(n=>n>R.h2h.w);
+  await info('🔥 라이벌전 승리 보상', `<p>온 커뮤니티가 들썩인다. 라이벌 <b>${esc(R.name)}</b> 선수와의 상대전적 <b>${R.h2h.w}승 ${R.h2h.l}패</b></p>${chips}
+    ${lines.map(x=>`<p>${x}</p>`).join('')}<p class="muted">인생 점수 +${50+(final?100:0)}${next?` · 특수훈련 +1까지 ${next-R.h2h.w}승`:''}</p>`, 'win');
 }
 async function rivalIntro(){
   const R=S.rv; S.flags.rivalMet=true;
@@ -1292,7 +1319,7 @@ function rivalCard(){
   const diff = Math.round(pw()-R.pw);
   return `<div class="rvcard"><div class="t"><span>🔥 라이벌 <b>${esc(R.name)}</b></span><span class="muted">${st}</span></div>
     <div class="muted">${R.genre&&R.genre!==S.genre?`${GENRES[R.genre].icon} ${GENRES[R.genre].name} · `:''}전투력 ${Math.round(R.pw)} (나 ${diff>=0?'+':''}${diff})</div>
-    <div>🏆 ${R.trophies.league.length} · 🌍 ${R.trophies.worlds.length} · 상대전적 <b>${R.h2h.w}승 ${R.h2h.l}패</b></div></div>`;
+    <div>🏆 ${R.trophies.league.length} · 🌍 ${R.trophies.worlds.length} · 상대전적 <b>${R.h2h.w}승 ${R.h2h.l}패</b>${Math.abs(R.streak||0)>=2?` · ${R.streak>0?`🔥 ${R.streak}연승`:`😤 ${-R.streak}연패`}`:''}</div></div>`;
 }
 const myWins = () => S.trophies.league.length + S.trophies.worlds.length*3;
 const rvWins = () => S.rv ? S.rv.trophies.league.length + S.rv.trophies.worlds.length*3 : 0;
@@ -1308,6 +1335,7 @@ function rivalEndHtml(){
       <div class="muted">월드 우승</div><div>${S.trophies.worlds.length}</div><div>${R.trophies.worlds.length}</div>
       <div class="muted">최고 전투력</div><div>${Math.round(S.peakPw||pw())}</div><div>${Math.round(R.peak||R.pw)}</div>
       <div class="muted">상대전적</div><div>${R.h2h.w}승</div><div>${R.h2h.l}승</div></div>
+    ${rvScore()?`<div class="muted" style="font-size:13px;margin-top:4px">🎁 라이벌전 보너스 점수 <b style="color:var(--gold)">+${rvScore().toLocaleString()}</b></div>`:''}
     <div class="muted" style="font-size:13px;margin-top:4px">${rivalVerdict()} · 라이벌은 ${R.retired?`은퇴 후 ${R.after}`:'아직 현역'}</div>`;
 }
 
@@ -1315,7 +1343,7 @@ async function regularSeason(name){
   let w=0,l=0;
   if(rvSameLeague() && chance(.55)){
     const win = await featured(rvOpp(), `${name} 라이벌 더비 🔥`, 3, 1.5);
-    win ? w++ : l++; rvRecord(win, `${name} 라이벌 더비`);
+    win ? w++ : l++; await rvRecord(win, `${name} 라이벌 더비`);
   } else (await featured(randomOpp(), `${name} 정규시즌 빅매치`, 3)) ? w++ : l++;
   for(let i=0;i<6;i++){ const aw=autoWin(randomOpp()); aw ? (w++, S.mw++) : (l++, S.ml++); }
   S.seasons++;
@@ -1332,7 +1360,7 @@ async function playoffs(name){
   const rvFinal = rvSameLeague() && chance(.65);
   const finOpp = rvFinal ? rvOpp() : fin;
   const finWin = await featured(finOpp, `${name} 결승전${rvFinal?' · 라이벌전 🔥':''}`, 5, 3);
-  if(rvFinal) rvRecord(finWin, `${name} 결승`);
+  if(rvFinal) await rvRecord(finWin, `${name} 결승`, true);
   if(!finWin){
     if(rvFinal){ S.rv.trophies.league.push(`${S.age}세 ${name}`); S.rv.yearChamp=true; S.rvLostFinal=`${S.age}-${name}`;
       rvNews(`🏆 라이벌 ${S.rv.name} 선수의 ${S.rv.team.name}, ${name} 우승! (결승에서 나를 꺾었다)`); }
@@ -1917,6 +1945,8 @@ const ACHS = [
   // 재미
   {id:'scammed', cat:'fun', ic:'😵', name:'사회 초년생', desc:'입단 테스트 사기 당하기', test:()=>H(/사기 피해/)},
   {id:'rivalwin', cat:'fun', ic:'🔥', name:'라이벌 격파', desc:'라이벌 맞대결에서 승리', test:()=>H(/라이벌 .* (완승|신승)/)},
+  {id:'rival10', cat:'challenge', ic:'⚡', name:'라이벌 사냥꾼', desc:'라이벌과의 공식전에서 통산 10승', test:()=>!!S.rv&&S.rv.h2h.w>=10},
+  {id:'rivalstreak', cat:'challenge', ic:'😈', name:'천적', desc:'라이벌과의 공식전에서 3연승', test:()=>!!S.rv&&(S.rv.bestStreak||0)>=3},
   {id:'rivalh2h', cat:'fun', ic:'⚔️', name:'숙명의 맞대결', desc:'라이벌과 공식전에서 10번 만나기', test:()=>!!S.rv&&S.rv.h2h.w+S.rv.h2h.l>=10},
   {id:'daily1', cat:'fun', ic:'📅', name:'오늘의 도전자', desc:'오늘의 시드를 끝까지 플레이하기', end:true, test:()=>!!S.daily},
   {id:'arcade', cat:'fun', ic:'🕹️', name:'오락실의 전설', desc:'오락실의 전설을 꺾기', test:()=>H(/오락실의 전설을 꺾다/)},
@@ -2114,7 +2144,7 @@ function careerText(){
 }
 function computeScore(){
   return Math.round(S.trophies.worlds.length*1500 + S.trophies.league.length*400 + (S.flags.gold?300:0) + (S.trophies.nations||[]).length*700 + (S.medals||[]).filter(m=>!m.startsWith('🥇')).length*100
-    + S.seasons*60 + S.pogs*20 + S.peakPop*8 + S.earned/100 + S.peakMmr/10);
+    + rvScore() + S.seasons*60 + S.pogs*20 + S.peakPop*8 + S.earned/100 + S.peakMmr/10);
 }
 function showEnding(){
   const title=computeTitle(), [sub, subText]=careerText(), score=computeScore();
@@ -2519,6 +2549,7 @@ async function showTutorial(){
   busy=wasBusy; if(S && !S.ended) render();
 }
 const CHANGELOG = [
+  {b:18, d:'2026-11-30', items:["🎁 라이벌전 승리 보상: 인기·숙련도·멘탈·상금, 연승할수록 더 크게", "😤 연패를 끊으면 설욕 보너스, 져도 숙련도·운영이 조금 성장", "🎟️ 라이벌전 통산 5승·10승마다 특수훈련 +1, 인생 점수에도 반영", "🏅 라이벌 업적 2종 추가"]},
   {b:17, d:'2026-11-30', items:["📋 감독이 경기마다 상대를 분석해 작전을 추천 (확신할 때일수록 잘 맞아요)", "🎯 상대에 따라 최적의 작전이 달라지고, 경기 후 정답을 알려줘요", "🔥 라이벌전이 더 팽팽하게: 전력 차이가 좁혀지고 라이벌도 나를 따라 성장"]},
   {b:16, d:'2026-11-26', items:["🔧 게임을 시작하면 화면이 어둡게 가려지던 문제 수정"]},
   {b:15, d:'2026-11-26', items:['👨‍👦 2세대 레거시: 은퇴 후 내 아이로 다음 인생을 이어가요 (재능·재산·장르 감각 상속)','🔥 라이벌도 2세로 돌아온다, 가문 전용 이벤트 3종','🌳 가문 연표와 가문 총점, 업적 3종 추가']},
