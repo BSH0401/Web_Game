@@ -262,6 +262,16 @@ details.others summary{cursor:pointer;color:var(--muted);font-size:12.5px;paddin
 .chg ul{margin:0;padding-left:18px;line-height:1.7;font-size:14px}
 .linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;font-size:12.5px;padding:0}
 .modal[data-kind=col]{max-width:760px}
+.mtcard{margin-top:10px;background:linear-gradient(135deg,#12241f,var(--panel2));border:1px solid #2c5a4a;border-radius:11px;padding:8px 10px;font-size:12.5px}
+.mtcard>.t{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px}
+.mate{display:flex;align-items:center;gap:9px;padding:5px 0;text-align:left}
+.mate .mi{font-size:20px;width:26px;text-align:center}
+.mate .mb{flex:1;min-width:0}
+.mate .t{display:flex;justify-content:space-between;gap:6px;font-size:13px}
+.mate .t .muted{font-size:11.5px}
+.mate .bb{height:5px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:3px}
+.mate .bb i{display:block;height:100%;background:linear-gradient(90deg,#3ecf8e,#ffd166)}
+.mate .mv{font-size:12px;min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
 .rvcard{margin-top:10px;background:linear-gradient(135deg,#2a1620,var(--panel2));border:1px solid #6b2f40;border-radius:11px;padding:8px 10px;font-size:12.5px;line-height:1.55}
 .rvcard .t{display:flex;justify-content:space-between;gap:6px;font-size:13px}
 .rvcmp{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:4px 8px;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:10px 12px;font-size:13.5px;text-align:center}
@@ -616,7 +626,7 @@ function shuffle(a){ a=[...a]; for(let i=a.length-1;i>0;i--){ const j=Math.floor
 function prefLabel(g){ const v=CT().pref[g]; return v>=1.25?'🔥 국민 종목':v>=1.05?'인기 종목':v>=.9?'보통':'비인기'; }
 function teamRating(){ return S.team ? S.team.rating + S.teamBonus : 0; }
 const eff = p => p>75 ? 75+(p-75)*.5 : p; // 고점에서는 실력 차이가 덜 벌어진다
-function teamStr(){ const w=GENRES[S.genre].solo; return w*teamRating() + (1-w)*(S.injury>0 ? teamRating()-8 : eff(pw())); }
+function teamStr(){ const w=GENRES[S.genre].solo; return w*(teamRating()+teamChem()) + (1-w)*(S.injury>0 ? teamRating()-8 : eff(pw())); }
 function winProb(opp){ return 1/(1+Math.exp(-(teamStr()-opp.rating)/8)); }
 function autoWin(opp){ return chance(.5 + (winProb(opp)-.5)*GENRES[S.genre].variance); }
 
@@ -775,7 +785,7 @@ function getActions(){
       tags:['숙련도↑','피지컬↑','랭크↑','피로↑'], dis:inj, run:()=>soloq(g)});
   }
   if(S.team) A.push({group:'train', icon:'👥', label:'팀 연습', sub:'스크림으로 호흡 맞추기', tags:['숙련도↑','운영↑','팀 전력↑','피로↑'], dis:inj, run:()=>{
-    growSkill(S.genre,.09); grow('macro',.04); fx({teamBonus:.6}); tire(15);
+    growSkill(S.genre,.09); grow('macro',.04); fx({teamBonus:.6}); tire(15); (S.mates||[]).forEach(m=>bond(m,1.5));
     return '팀원들과 스크림을 돌렸다. 호흡이 점점 맞아간다.'; }});
   A.push({group:'train', icon:'🧠', label:'전략 분석', sub:'VOD·메타 공부', tags:['운영↑','피로 소폭↑'], run:()=>{
     grow('macro',.07); if(S.genre) growSkill(S.genre,.03); tire(8);
@@ -786,6 +796,7 @@ function getActions(){
   A.push({group:'care', icon:'🛌', label:'휴식', sub:'푹 쉬며 재충전', tags:['피로↓↓','멘탈↑'], run:()=>{
     S.fatigue=clamp(S.fatigue-40); grow('mental',.06);
     return '푹 쉬었다. 머리가 맑아졌다.'; }});
+  if(S.team && S.mates && S.mates.length) A.push({group:'care', icon:'🍻', label:'어울리기', sub:'팀원과 시간 보내기', tags:['유대↑↑','피로↓','돈↓'], dis:S.money<20, run:hangOut});
   A.push({group:'care', icon:'📺', label:'방송', sub:'개인 방송 켜기', tags:['인기↑','돈↑'], run:()=>{
     const meta = S.genre ? S.popMeta()[S.genre] : 1;
     const sm = S.genre ? GENRES[S.genre].streamMul : 1;
@@ -836,7 +847,8 @@ async function doAction(a){
   if(busy || S.ended) return;
   busy=true; render();
   const b=snap();
-  const msg=a.run(); const chips=diffHtml(b,snap());
+  const msg=await a.run(); if(msg==null){ busy=false; render(); return; }
+  const chips=diffHtml(b,snap());
   log(`${a.icon} ${msg}`, chips);
   showToast(`${a.icon} ${msg}${chips}`);
   render();
@@ -848,6 +860,7 @@ async function doAction(a){
 
 /* ================= 턴 진행 ================= */
 async function endOfTurn(){
+  await matesSync(); matesTurn();
   S.fatigue = clamp(S.fatigue-6);
   S.pop = clamp(S.pop - S.pop*.03*(S.genre?GENRES[S.genre].decay:1)); // 인기는 가만히 두면 조금씩 식는다
   // 컨디션
@@ -890,6 +903,7 @@ async function endOfTurn(){
   checkAch(false);
   if(S.genre) S.peakPw = Math.max(S.peakPw||0, pw());
   await milestones();
+  await matesSync();
 }
 
 async function newYear(){
@@ -1107,6 +1121,114 @@ const MINI = {
 };
 function playMini(g){ const [t,h,fn]=MINI[g]; return miniRun(t, h, fn); }
 
+/* ================= 팀원 ================= */
+// 성격마다 유대 60 이상일 때 매 분기 도움을 준다 (85 이상이면 더 크게)
+const PERSONAS = {
+  hot:  {ic:'🔥', name:'다혈질',       perk:'피지컬↑', fx:{phys:.4},    say:['분위기를 타더니 혼자 판을 뒤집었다','흥분한 만큼 손도 빨랐다']},
+  calm: {ic:'🧊', name:'냉정한 편',     perk:'멘탈↑',   fx:{mental:.4},  say:['흔들리는 순간 침착하게 중심을 잡았다','위기에서 실수 하나 없이 버텨 줬다']},
+  joker:{ic:'🤡', name:'분위기 메이커', perk:'피로↓',   fx:{fatigue:-3}, say:['농담 한마디로 긴장을 싹 풀어 줬다','대기실 분위기를 끌어올렸다']},
+  grind:{ic:'📚', name:'연습벌레',     perk:'숙련도↑', fx:{skill:.5},   say:['밤새 준비한 연습이 그대로 통했다','상대 습관을 전부 꿰고 있었다']},
+  star: {ic:'✨', name:'타고난 스타',   perk:'인기↑',   fx:{pop:.5},     say:['슈퍼 플레이로 관중석을 뒤집었다','결정적인 순간에 빛났다']},
+  vet:  {ic:'🎖️', name:'베테랑',       perk:'운영↑',   fx:{macro:.4},   say:['노련한 판단으로 흐름을 가져왔다','경험에서 나온 한마디가 승부를 갈랐다']},
+};
+const MATE_ROLES = {
+  moba:['탑','정글','미드','원딜','서포터'], fps:['엔트리','오더','저격수','서포터'], br:['오더','저격수','돌격대','정찰'],
+  rts:['연습 파트너','빌드 연구가','같은 팀 선배','2인자'], fight:['스파링 파트너','분석가','같은 팀 선배','신예'],
+};
+const MATE_NAMES = {
+  KR:['솔방울','먹구름','두부','너울','유자','반달','소나기','달무리','호빵','모래','새벽별','도토리','자두','겨울비','조약돌','파도'],
+  etc:['Lumo','Vexis','Pando','Orbita','Nimba','Tavro','Quill','Zephro','Mistel','Bramble','Koru','Solvo','Drizz','Fennel','Marlo','Ember7'],
+};
+const mateOf = id => (S.mates||[]).find(m=>m.id===id);
+const avgBond = () => (S.mates||[]).length ? S.mates.reduce((a,m)=>a+m.bond,0)/S.mates.length : 50;
+const teamChem = () => (S.mates||[]).length ? clamp((avgBond()-52)/20, -1.5, 1.6) : 0;   // 팀 호흡 → 팀 전력
+function bond(m, v){
+  if(!m) return;
+  m.bond = clamp(m.bond + (v>0 ? v*Math.max(.12,1.15-m.bond/95) : v));
+  S.bestBond = Math.max(S.bestBond||0, m.bond);
+  if(m.bond>=90 && !m.soul){ m.soul=true; hist(`${m.name} 선수와 평생의 동료가 되다`,'key'); log(`🤝 ${m.name} 선수와 눈빛만 봐도 통하는 사이가 됐다!`,'','key'); }
+  if(S.mates.length>=3 && S.mates.every(x=>x.bond>=70)) S.flags.oneTeam=true;
+}
+function newMate(){
+  const used=[...(S.mates||[]),...(S.exMates||[])].map(m=>m.name).concat([S.name, S.rival]);
+  const names=(MATE_NAMES[S.country==='KR'&&!S.abroad?'KR':'etc']).filter(n=>!used.includes(n));
+  const roles=MATE_ROLES[S.genre].filter(r=>!(S.mates||[]).some(m=>m.role===r));
+  const ps=Object.keys(PERSONAS).filter(k=>!(S.mates||[]).some(m=>m.p===k));
+  S.mateSeq=(S.mateSeq||0)+1;
+  return {id:S.mateSeq, name:pick(names.length?names:MATE_NAMES.etc), p:pick(ps), role:pick(roles), bond:ri(26,42), since:S.turn, genre:S.genre};
+}
+function mateLine(m){ const P=PERSONAS[m.p]; return `<div class="mate"><span class="mi">${P.ic}</span><div class="mb"><div class="t"><b>${esc(m.name)}</b><span class="muted">${m.role} · ${P.name}</span></div>
+  <div class="bb"><i style="width:${m.bond}%"></i></div></div><span class="mv">🤝 ${Math.round(m.bond)}</span></div>`; }
+function leaveMate(m, team){
+  S.mates = S.mates.filter(x=>x!==m);
+  S.exMates = [...(S.exMates||[]), {...m, team}].slice(-9);
+}
+/** 소속 팀이 바뀌었으면 팀원도 바꾼다. 떠난 팀의 동료는 '옛 동료'로 남는다 */
+async function matesSync(){
+  const cur = S.team ? `${S.genre}|${S.team.name}` : null;
+  if(S.matesTeam===cur || S.ended) return;
+  const old=S.matesTeam ? S.matesTeam.split('|')[1] : null;
+  for(const m of [...(S.mates||[])]) leaveMate(m, old);
+  S.mates=[]; S.matesTeam=cur;
+  if(!cur) return;
+  const back=(S.exMates||[]).filter(m=>m.team===S.team.name && m.genre===S.genre).slice(0,3);
+  S.exMates=(S.exMates||[]).filter(m=>!back.includes(m));
+  back.forEach(m=>{ m.since=S.turn; S.mates.push(m); });
+  while(S.mates.length<3) S.mates.push(newMate());
+  log(`👥 ${esc(S.team.name)}의 팀원들과 인사를 나눴다: ${S.mates.map(m=>esc(m.name)).join(', ')}`,'','key');
+  await info('👥 새로운 팀원들', `<p><b>${esc(S.team.name)}</b> 연습실. 앞으로 함께할 동료들이다.</p>${S.mates.map(mateLine).join('')}
+    ${back.length?`<p>🫂 <b>${back.map(m=>esc(m.name)).join(', ')}</b> 선수와 다시 만났다!</p>`:''}
+    <p class="muted">팀 연습·어울리기·승리로 🤝 유대를 쌓으면 큰 경기에서 힘이 되고, 60을 넘으면 매 분기 도움을 받아요. 사이가 나쁘면 호흡이 흔들려요.</p>`);
+}
+/** 매 분기: 유대 효과. 매년 초: 이적 */
+function matesTurn(){
+  if(!S.mates || !S.mates.length) return;
+  for(const m of S.mates) if(m.bond>=60){ const k=m.bond>=85?1.1:.7, f=PERSONAS[m.p].fx; fx(Object.fromEntries(Object.entries(f).map(([a,v])=>[a,v*k]))); }
+  if(S.q===0){
+    const m = S.mates.find(x=>S.turn-x.since>=4 && chance(x.bond>=70?.03:x.bond>=40?.1:.18));
+    if(m) mateMoves(m);
+  }
+}
+function mateMoves(m){
+  const list=(S.abroad?WORLD:teamsFor(S.genre).map(t=>t.name)).filter(n=>n!==S.team.name), to=pick(list);
+  leaveMate(m, to);
+  const n=newMate(); S.mates.push(n);
+  log(`📰 동료 ${esc(m.name)} 선수가 ${esc(to)}(으)로 이적했다. 빈자리에는 ${esc(n.name)} 선수가 들어왔다`,'','news');
+  if(m.bond>=60){ hist(`동료 ${m.name} 선수와 작별`,'bad'); S.mental=clamp(S.mental-3); }
+  return {to, n};
+}
+async function hangOut(){
+  const i = await modal({title:'🍻 팀원과 어울리기', html:`<p>누구와 시간을 보낼까?</p>`,
+    choices:[...S.mates.map(m=>({label:`${PERSONAS[m.p].ic} ${esc(m.name)}`, desc:`${m.role} · ${PERSONAS[m.p].name} · 유대 ${Math.round(m.bond)} · 60부터 매 분기 ${PERSONAS[m.p].perk}`})),
+      {label:'👥 다 같이 회식', desc:'모두와 조금씩 친해진다 · 60만원', disabled:S.money<60}, {label:'취소'}]});
+  if(i>S.mates.length) return null;
+  S.fatigue=clamp(S.fatigue-10); grow('mental',.03);
+  if(i===S.mates.length){ S.money-=60; S.mates.forEach(m=>bond(m,9)); return '팀 전체 회식! 웃고 떠들다 보니 어느새 자정이었다.'; }
+  const m=S.mates[i]; S.money-=20; bond(m,18);
+  return {hot:`${esc(m.name)} 선수와 농구로 한판 붙었다. 땀 흘리고 나니 속이 시원하다.`, calm:`${esc(m.name)} 선수와 조용한 카페에서 깊은 이야기를 나눴다.`,
+    joker:`${esc(m.name)} 선수와 종일 웃었다. 배가 당길 지경이다.`, grind:`${esc(m.name)} 선수와 밥을 먹으면서도 경기 이야기만 했다. 그래도 즐겁다.`,
+    star:`${esc(m.name)} 선수와 쇼핑을 갔다가 팬들에게 둘러싸였다.`, vet:`${esc(m.name)} 선수가 밥을 사며 옛날이야기를 들려줬다.`}[m.p];
+}
+/** 큰 경기에서 팀원이 돕거나(유대 50+), 호흡이 어긋난다(유대 25 미만) */
+function mateInMatch(){
+  if(!S.mates || !S.mates.length) return null;
+  const m=pick(S.mates), P=PERSONAS[m.p];
+  if(m.bond>=50 && chance((m.bond-30)/140)){ m.mvp=(m.mvp||0)+1; return {mod:.05, text:`${P.ic} <b>${esc(m.name)}</b> 선수가 ${pick(P.say)}!`}; }
+  if(m.bond<25 && chance(.25)) return {mod:-.06, text:`💢 <b>${esc(m.name)}</b> 선수와 호흡이 어긋났다…`};
+  return null;
+}
+const exFoe = opp => (S.exMates||[]).find(m=>m.genre===S.genre && m.team===opp.name.replace('🔥 ','') );
+function mateCard(){
+  if(!S.mates || !S.mates.length || !S.team) return '';
+  const c=teamChem();
+  return `<div class="mtcard"><div class="t"><b>👥 팀원</b><span class="muted">팀 호흡 ${c>=.8?'최고':c>=.2?'좋음':c>=-.5?'보통':'서먹함'} (팀 전력 ${c>=0?'+':''}${c.toFixed(1)})</span></div>${S.mates.map(mateLine).join('')}</div>`;
+}
+function mateEndHtml(){
+  const all=[...(S.mates||[]),...(S.exMates||[])].sort((a,b)=>b.bond-a.bond).slice(0,3);
+  if(!all.length) return '';
+  return `<h3 style="margin:14px 0 6px">🤝 함께한 동료</h3><div class="mtcard">${all.map(mateLine).join('')}</div>
+    <div class="muted" style="font-size:13px;margin-top:4px">${all[0].bond>=90?`${esc(all[0].name)} 선수와는 은퇴 후에도 매주 만나는 평생의 친구가 되었다`:all[0].bond>=60?`${esc(all[0].name)} 선수와는 지금도 가끔 연락하고 지낸다`:'언젠가 웃으며 다시 만날 날이 올까'}</div>`;
+}
 /* ================= 감독의 작전 조언 ================= */
 // 상대의 빈틈. 장르마다 작전 1·2·3번이 잘 통하는 상대 유형
 const SCOUT = {
@@ -1154,7 +1276,8 @@ async function featured(opp, stage, bo, weight=1, nat=null){
   const g=S.genre, G=GENRES[g], need=Math.ceil(bo/2);
   const base = nat ? winProbR(nat.rating, opp) : winProb(opp);
   const myName = nat ? nat.name : S.team.name;
-  let mod=0, tName='', perf=null, plan=null;
+  let mod=0, tName='', perf=null, plan=null, help=null;
+  const ex = nat ? null : exFoe(opp);
   const V = G.variance;
   // 라이벌전: 서로를 잘 알아 전력 차이가 좁혀지고, 상대전적에서 밀리는 쪽이 더 독하게 준비한다
   const rvProb = e => clamp(.5 + e*RV_EDGE*V - rvGrudge(), .25, .75);
@@ -1167,9 +1290,10 @@ async function featured(opp, stage, bo, weight=1, nat=null){
       <div class="vs"><span>${esc(myName)}</span><span class="mid">VS</span><span>${esc(opp.name)}</span></div>
       <div class="prob"><i style="width:${pct}%"></i></div>
       <p class="muted">예상 승률 <b style="color:var(--text)">${pct}%</b> · ${bo}판 ${need}선승제 · 상대 전력 ${opp.rating}</p>
-      ${g==='br'?'<p class="muted">라운드마다 상대 팀보다 높은 순위를 차지하면 승리</p>':''}${opp.rival?`<p class="muted">🔥 상대전적 <b style="color:var(--text)">${S.rv.h2h.w}승 ${S.rv.h2h.l}패</b> · 서로를 너무 잘 알아서 전력 차이가 크게 좁혀진다<br>🎁 이기면 인기·숙련도·멘탈·상금${(S.rv.streak||0)>0?` (${S.rv.streak+1}연승 도전!)`:(S.rv.streak||0)<=-2?' (설욕 보너스!)':''}</p>`:''}<p class="coach"><b>📋 ${plan.who}</b> “${plan.text}”</p>`, choices:G.tactics.map(t=>({label:t.label,desc:t.desc})), kind:'match'});
+      ${g==='br'?'<p class="muted">라운드마다 상대 팀보다 높은 순위를 차지하면 승리</p>':''}${opp.rival?`<p class="muted">🔥 상대전적 <b style="color:var(--text)">${S.rv.h2h.w}승 ${S.rv.h2h.l}패</b> · 서로를 너무 잘 알아서 전력 차이가 크게 좁혀진다<br>🎁 이기면 인기·숙련도·멘탈·상금${(S.rv.streak||0)>0?` (${S.rv.streak+1}연승 도전!)`:(S.rv.streak||0)<=-2?' (설욕 보너스!)':''}</p>`:''}${ex?`<p>🤝 옛 동료 <b>${esc(ex.name)}</b> 선수가 상대 팀에 있다.</p>`:''}<p class="coach"><b>📋 ${plan.who}</b> “${plan.text}”</p>`, choices:G.tactics.map(t=>({label:t.label,desc:t.desc})), kind:'match'});
     const t=G.tactics[i]; mod=plan.exp[i]+rand(-t.sp,t.sp); tName=t.label; plan.mine=i;
     if(miniOn()){ perf = await playMini(g); mod += (perf-.5)*.2; if(perf>=.9) S.mini90=(S.mini90||0)+1; }
+    if(!nat){ help=mateInMatch(); if(help) mod+=help.mod; }
   }
   const p=opp.rival ? rvProb(base+mod-.5) : clamp(.5 + (base+mod-.5)*V, .05, .95);
   let w=0,l=0,n=1; const lines=[];
@@ -1181,9 +1305,12 @@ async function featured(opp, stage, bo, weight=1, nat=null){
   const meta=S.popMeta()[g];
   S.pop = clamp(S.pop + (win ? (1+(pog?2:0))*weight*meta : -weight*.8));
   S.mental = clamp(S.mental + (win?.7:-2));
+  if(!nat) (S.mates||[]).forEach(m=>bond(m, win ? .7+(weight>=3?1:0) : m.p==='hot'?-2:-1));
+  if(ex){ if(win){ S.pop=clamp(S.pop+2); if(!ex.beat){ ex.beat=true; hist(`옛 동료 ${ex.name} 선수를 상대로 승리`,'good'); } } else S.mental=clamp(S.mental+2); }
   await modal({title: win?'🏆 승리!':'💀 패배', html:`
     <p class="muted" style="text-align:center">${esc(stage)} · 작전: ${tName}${perf!=null?` · 🕹️ 미니게임 ${Math.round(perf*100)}점 (승률 ${perf>=.5?'+':''}${Math.round((perf-.5)*20)}%)`:''}</p>
     <div class="score">${w} : ${l}</div><ul class="pbp">${lines.join('')}</ul>
+    ${help?`<p style="text-align:center;margin:8px 0">${help.text}</p>`:''}${ex?`<p class="muted" style="text-align:center">${win?`🤝 경기 후 옛 동료 ${esc(ex.name)} 선수와 포옹했다 (인기 +2)`:`🤝 옛 동료 ${esc(ex.name)} 선수가 어깨를 두드려 줬다 (멘탈 +2)`}</p>`:''}
     ${plan?`<p class="muted coachr">📋 ${plan.say===plan.best?'감독의 판단 적중!':'감독의 판단이 빗나갔다.'} 가장 잘 통하는 작전은 <b>${tacName(G.tactics[plan.best])}</b>${plan.mine===plan.best?' · 🎯 나도 정답을 골랐다':''}</p>`:''}
     ${pog?'<p class="pog">🌟 POG(Player of the Game) 선정!</p>':''}`, choices:[{label:'계속'}], kind: win?'win':'lose'});
   return win;
@@ -1370,6 +1497,7 @@ async function playoffs(name){
   const label=`${S.age}세 ${name} (${GENRES[S.genre].game})`;
   S.trophies.league.push(label); if(!S.champGenres.includes(S.genre)) S.champGenres.push(S.genre);
   S.yearChamp=true; S.money+=1000; S.earned+=1000; S.pop=clamp(S.pop+12);
+  (S.mates||[]).forEach(m=>{ bond(m,4); m.cups=(m.cups||0)+1; });
   hist(`${name} 우승! 🏆`,'key'); log(`🏆 ${name} 우승!`,'','key');
   await info('🏆 우승!!', `<p>꽃가루가 쏟아진다. <b>${esc(S.team.name)}</b>, ${name} 챔피언!</p><p class="muted">우승 상금 1,000만원 · 월드 챔피언십 진출권 획득</p>`, 'win');
 }
@@ -1384,6 +1512,7 @@ async function worlds(){
     }
   }
   S.trophies.worlds.push(`${S.age}세 (${GENRES[S.genre].game})`); S.lastWorlds=S.age;
+  (S.mates||[]).forEach(m=>{ bond(m,6); m.cups=(m.cups||0)+1; });
   if(!S.champGenres.includes(S.genre)) S.champGenres.push(S.genre);
   S.money+=5000; S.earned+=5000; S.pop=clamp(S.pop+25); S.mental=clamp(S.mental+10);
   hist('🌍 월드 챔피언 등극!!','key'); log('🌍 월드 챔피언!!','','key');
@@ -1675,6 +1804,36 @@ const EVENTS = [
  {id:'lg_team', once:true, cond:()=>!!S.legacy&&!!S.legacy.parent.team&&!S.team&&!!S.genre&&S.age>=16&&teamsFor(S.genre).some(t=>t.name===S.legacy.parent.team), title:'🏟️ 부모님의 옛 팀', text:()=>`부모님(${S.legacy.parent.name})이 뛰었던 <b>${S.legacy.parent.team}</b>에서 연락이 왔다. "우리 팀의 다음 세대가 되어 줄래?"`, choices:[
    {label:'부모님의 팀에 입단한다', run:()=>{ const t=teamsFor(S.genre).find(x=>x.name===S.legacy.parent.team); joinTeam(t); fx({pop:6}); return `${t.name} 유니폼을 입었다. 부모님의 등번호가 걸린 연습실이 낯익다.`; }},
    {label:'내 힘으로 길을 찾는다', run:()=>{ fx({mental:5}); return '"고맙지만, 저만의 길을 가볼게요."'; }}]},
+ // ===== 팀원 이벤트 (대상 팀원은 text에서 골라 S.flags.mt에 둔다) =====
+ {id:'mt_fight', cond:()=>mtAny(m=>m.bond<60), title:'💢 팀원과의 말다툼', text:()=>{ const m=mtPick(m=>m.bond<60); return `스크림이 끝나자 <b>${esc(m.name)}</b> 선수가 헤드셋을 벗어 던졌다. "방금 그거, 네가 들어가면 안 됐잖아."`; }, choices:[
+   {label:'"내 실수야. 미안."', desc:'자존심을 굽힌다', run:()=>{ const m=mt(); bond(m,12); fx({mental:-3}); return `${esc(m.name)} 선수의 표정이 풀렸다. "…나도 말이 심했어."`; }},
+   {label:'영상을 같이 돌려 본다', desc:'운영이 높을수록 잘 풀린다', run:()=>{ const m=mt(); if(chance(clamp(S.macro/110,.25,.9))){ bond(m,9); fx({macro:2}); return '차근차근 짚어 보니 둘 다 고칠 점이 보였다. 오히려 사이가 가까워졌다.'; } bond(m,-8); return '영상을 볼수록 서로의 실수만 더 크게 보였다.'; }},
+   {label:'같이 소리친다', run:()=>{ const m=mt(); bond(m,-14); fx({mental:3}); return `속은 시원하지만, ${esc(m.name)} 선수와의 사이가 싸늘해졌다.`; }}]},
+ {id:'mt_night', cond:()=>mtAny(), title:'🌙 새벽 연습실', text:()=>{ const m=mtPick(); return `물을 마시러 나왔더니 <b>${esc(m.name)}</b> 선수가 혼자 연습하고 있다. "듀오 한 판 할래?"`; }, choices:[
+   {label:'해 뜰 때까지 함께한다', run:()=>{ const m=mt(); bond(m,13); fx({skill:3,fatigue:16}); return `${esc(m.name)} 선수와 말없이도 손발이 맞기 시작했다.`; }},
+   {label:'딱 한 판만', run:()=>{ const m=mt(); bond(m,6); fx({skill:1,fatigue:5}); return '짧지만 즐거운 한 판이었다.'; }},
+   {label:'"내일 보자"', run:()=>{ fx({fatigue:-6}); return '방으로 돌아와 푹 잤다.'; }}]},
+ {id:'mt_slump', cond:()=>mtAny(), title:'🌧️ 동료의 슬럼프', text:()=>{ const m=mtPick(); return `<b>${esc(m.name)}</b> 선수가 요즘 실수가 잦다. 댓글 창은 온통 그 이름으로 도배됐다.`; }, choices:[
+   {label:'밥을 사 주며 이야기를 듣는다', desc:'30만원', disabled:()=>S.money<30, run:()=>{ const m=mt(); bond(m,15); fx({money:-30}); return `"…고맙다." ${esc(m.name)} 선수가 처음으로 속마음을 털어놓았다.`; }},
+   {label:'인터뷰에서 감싸 준다', run:()=>{ const m=mt(); bond(m,12); if(chance(.5)){ fx({pop:4}); return '"진짜 동료애다" 팬들이 감동했다.'; } fx({pop:-3}); return '"감싸지 마라"는 악플이 나에게까지 튀었다. 그래도 후회는 없다.'; }},
+   {label:'내 경기에 집중한다', run:()=>{ const m=mt(); bond(m,-7); fx({skill:2}); return '프로의 세계는 냉정하다. 각자 이겨 내야 한다.'; }}]},
+ {id:'mt_offer', cond:()=>mtAny(m=>S.turn-m.since>=3), title:'✈️ 동료의 이적 제안', text:()=>{ const m=mtPick(m=>S.turn-m.since>=3); return `<b>${esc(m.name)}</b> 선수가 조용히 말을 꺼냈다. "다른 팀에서 연락이 왔어. 너라면 어떻게 할 것 같아?"`; }, choices:[
+   {label:'"같이 우승하자. 남아 줘."', desc:'유대가 높을수록 남는다', run:()=>{ const m=mt(); if(chance(clamp(m.bond/85,.15,.95))){ bond(m,14); hist(`${m.name} 선수가 나를 믿고 잔류`,'good'); return `"그래, 한 번 더 해 보자." ${esc(m.name)} 선수가 손을 내밀었다.`; } const n=m.name, r=mateMoves(m); return `"미안, 이번엔 내 길을 가 볼게." ${esc(n)} 선수는 ${esc(r.to)}(으)로 떠났다. 새 동료로 ${esc(r.n.name)} 선수가 왔다.`; }},
+   {label:'"널 위한 선택을 해."', run:()=>{ const m=mt(); bond(m,10); if(chance(.5)){ const n=m.name, r=mateMoves(m); fx({mental:2}); return `${esc(n)} 선수는 ${esc(r.to)}(으)로 떠나며 나를 꼭 안아 줬다. "다음엔 결승에서 보자."`; } return `고민 끝에 ${esc(m.name)} 선수는 남기로 했다. "네가 그렇게 말해 줘서."`; }}]},
+ {id:'mt_bday', cond:()=>mtAny(), title:'🎂 팀원의 생일', text:()=>{ const m=mtPick(); return `오늘은 <b>${esc(m.name)}</b> 선수의 생일이다.`; }, choices:[
+   {label:'좋은 장비를 선물한다', desc:'80만원', disabled:()=>S.money<80, run:()=>{ const m=mt(); bond(m,18); fx({money:-80}); return `${esc(m.name)} 선수가 눈을 동그랗게 떴다. "이걸 어떻게 알았어?"`; }},
+   {label:'깜짝 파티를 연다', run:()=>{ const m=mt(); S.mates.forEach(x=>bond(x, x===m?10:5)); fx({fatigue:6}); return '케이크 범벅이 된 채 다 같이 웃었다.'; }},
+   {label:'메시지만 남긴다', run:()=>{ bond(mt(),2); return '"생일 축하해." 짧은 답장이 왔다. "ㄱㅅ"'; }}]},
+ {id:'mt_credit', cond:()=>S.tier==='1군'&&mtAny(), title:'🎙️ 수훈 인터뷰', text:()=>{ const m=mtPick(); return `아나운서가 물었다. "오늘 승리의 주역은 누구라고 생각하세요?" 옆에는 <b>${esc(m.name)}</b> 선수가 서 있다.`; }, choices:[
+   {label:'동료에게 공을 돌린다', run:()=>{ const m=mt(); bond(m,12); fx({pop:1}); return `${esc(m.name)} 선수가 쑥스러운 듯 웃었다. 팀 분위기가 좋아졌다.`; }},
+   {label:'"당연히 저죠!"', run:()=>{ const m=mt(); bond(m,-6); fx({pop:5}); return `관중은 폭소했지만, ${esc(m.name)} 선수는 웃지 않았다.`; }},
+   {label:'"팀 모두입니다"', run:()=>{ S.mates.forEach(x=>bond(x,4)); return '교과서 같은 대답. 그래도 모두 흐뭇해했다.'; }}]},
+ {id:'mt_team', once:true, cond:()=>(S.mates||[]).length>=3&&avgBond()>=60, title:'🏕️ 팀 워크숍', text:()=>`감독이 바닷가로 1박 2일 워크숍을 잡았다. ${S.mates.map(m=>`<b>${esc(m.name)}</b>`).join(', ')} 선수와 모닥불 앞에 둘러앉았다.`, choices:[
+   {label:'서로의 꿈을 이야기한다', run:()=>{ S.mates.forEach(x=>bond(x,10)); fx({mental:6}); hist('모닥불 앞에서 팀원들과 우승을 약속하다','key'); return '"우리, 꼭 같이 우승하자." 그 밤을 오래 기억할 것 같다.'; }},
+   {label:'게임 이야기로 밤을 새운다', run:()=>{ S.mates.forEach(x=>bond(x,5)); fx({macro:4,teamBonus:2,fatigue:8}); return '바닷가까지 와서 전략 회의라니. 그래도 우리답다.'; }}]},
+ {id:'mt_ex', cond:()=>!!S.team&&(S.exMates||[]).some(m=>m.bond>=45), title:'📱 옛 동료의 연락', text:()=>{ const m=pick(S.exMates.filter(m=>m.bond>=45)); S.flags.mtx=m.id; return `예전에 같이 뛰던 <b>${esc(m.name)}</b> 선수에게서 연락이 왔다. "오랜만이다. 밥이나 먹자."`; }, choices:[
+   {label:'반갑게 만난다', run:()=>{ const m=S.exMates.find(x=>x.id===S.flags.mtx); if(m) m.bond=clamp(m.bond+5); fx({mental:6,fatigue:-8}); return '옛날이야기에 시간 가는 줄 몰랐다. 마음이 한결 가벼워졌다.'; }},
+   {label:'슬쩍 상대 팀 정보를 물어본다', run:()=>{ const m=S.exMates.find(x=>x.id===S.flags.mtx); if(chance(.5)){ fx({macro:4}); return '"너니까 말해 주는 거야." 쏠쏠한 정보를 얻었다.'; } if(m) m.bond=clamp(m.bond-10); return '"…그거 물어보려고 나온 거야?" 분위기가 어색해졌다.'; }}]},
  {id:'bday', cond:()=>S.pop>=35, title:'🎂 생일', text:'팬들이 지하철역에 생일 광고를 걸어줬다!', choices:[
    {label:'감동이다...', run:()=>{ fx({mental:8,pop:2}); return '인증샷을 올렸다. 더 열심히 해야겠다.'; }}]},
 ];
@@ -1722,11 +1881,15 @@ async function hiddenEvent(){
   }
 }
 
+const mtAny = (f=()=>true) => !!S.team && (S.mates||[]).some(f);
+const mtPick = (f=()=>true) => { const m=pick(S.mates.filter(f)); S.flags.mt=m.id; return m; };
+const mt = () => mateOf(S.flags.mt) || S.mates[0];
 async function randomEvent(){
   const pool = EVENTS.filter(e=>(!e.once||!S.seen[e.id]) && (S.cool[e.id]||0)<=S.turn && e.cond());
   if(!pool.length) return;
   const lgp = pool.filter(e=>e.id.startsWith('lg_'));   // 가문 이벤트는 조건이 맞으면 자주 나오게
-  const e = lgp.length && chance(.5) ? pick(lgp) : pick(pool); S.seen[e.id]=true; S.cool[e.id]=S.turn+10;
+  const mtp = pool.filter(e=>e.id.startsWith('mt_'));
+  const e = lgp.length && chance(.5) ? pick(lgp) : mtp.length && chance(.22) ? pick(mtp) : pick(pool.filter(e=>!mtp.includes(e)).concat(mtp.slice(0,1))); S.seen[e.id]=true; S.cool[e.id]=S.turn+10;
   const text = typeof e.text==='function' ? e.text() : e.text;
   const ch = e.choices.map(c=>({label:c.label, desc:c.desc, disabled: typeof c.disabled==='function' ? c.disabled() : false}));
   if(ch.every(c=>c.disabled)) ch[ch.length-1].disabled=false;
@@ -1945,6 +2108,9 @@ const ACHS = [
   // 재미
   {id:'scammed', cat:'fun', ic:'😵', name:'사회 초년생', desc:'입단 테스트 사기 당하기', test:()=>H(/사기 피해/)},
   {id:'rivalwin', cat:'fun', ic:'🔥', name:'라이벌 격파', desc:'라이벌 맞대결에서 승리', test:()=>H(/라이벌 .* (완승|신승)/)},
+  {id:'mate90', cat:'fun', ic:'🤝', name:'평생의 동료', desc:'팀원과의 유대 90 달성', test:()=>(S.bestBond||0)>=90},
+  {id:'oneteam', cat:'challenge', ic:'🫂', name:'원 팀', desc:'팀원 세 명 모두와 유대 70 이상', test:()=>!!S.flags.oneTeam},
+  {id:'exmate', cat:'fun', ic:'👋', name:'엇갈린 유니폼', desc:'옛 동료가 있는 팀을 상대로 승리', test:()=>H(/옛 동료 .* 승리/)},
   {id:'rival10', cat:'challenge', ic:'⚡', name:'라이벌 사냥꾼', desc:'라이벌과의 공식전에서 통산 10승', test:()=>!!S.rv&&S.rv.h2h.w>=10},
   {id:'rivalstreak', cat:'challenge', ic:'😈', name:'천적', desc:'라이벌과의 공식전에서 3연승', test:()=>!!S.rv&&(S.rv.bestStreak||0)>=3},
   {id:'rivalh2h', cat:'fun', ic:'⚔️', name:'숙명의 맞대결', desc:'라이벌과 공식전에서 10번 만나기', test:()=>!!S.rv&&S.rv.h2h.w+S.rv.h2h.l>=10},
@@ -2184,6 +2350,7 @@ function showEnding(){
     </div>
     <h3 style="margin:10px 0 4px">🏆 우승 기록</h3>${trophies}
     ${rivalEndHtml()}
+    ${mateEndHtml()}
     ${S.legacy ? `<h3 style="margin:14px 0 6px">🌳 가문 연표 · ${S.legacy.gen}대째 게이머 가문</h3>
       <div class="tl">${[...S.legacy.lineage, {gen:S.legacy.gen, name:S.name, title, career:sub, score}].map(x=>`<div class="key"><b>${x.gen}대 ${esc(x.name)}</b> · ${esc(x.title)} · 은퇴 후 ${esc(x.career)} · ${Number(x.score).toLocaleString()}점</div>`).join('')}</div>
       <div class="muted" style="font-size:13px">가문 총점 <b style="color:var(--gold)">${(S.legacy.lineage.reduce((a,x)=>a+Number(x.score),0)+score).toLocaleString()}점</b>${score>S.legacy.parent.score?' · 🌱 부모를 넘어섰다!':''}</div>` : ''}
@@ -2522,7 +2689,8 @@ const TUTORIAL = [
     <p>목표는 <b>프로 데뷔 → 리그 우승 → 월드 챔피언</b>! 은퇴하면 칭호와 인생 점수가 나와요.</p>
     <p class="muted">1턴은 3개월(1분기)이에요. 1년에 4번 행동을 고를 수 있어요.</p>`},
   {ic:'🎯', t:'매 턴 행동을 하나 골라요', h:`
-    <ul class="tut-list"><li><b>훈련</b>: 랭크·팀 연습·전략 분석·운동으로 실력을 키워요</li>
+    <ul class="tut-list"><li><b>팀원</b>: 팀에 들어가면 동료 3명이 생겨요. 어울리고 이기며 🤝 유대를 쌓으면 큰 경기에서 힘이 돼요</li>
+    <li><b>훈련</b>: 랭크·팀 연습·전략 분석·운동으로 실력을 키워요</li>
     <li><b>관리</b>: 휴식으로 피로를 풀고, 방송으로 인기와 돈을 벌어요</li>
     <li>😵 <b>피로가 70을 넘으면</b> 슬럼프나 손목 부상이 올 수 있어요. 틈틈이 쉬세요!</li></ul>`},
   {ic:'📈', t:'프로가 되는 길', h:`
@@ -2549,6 +2717,7 @@ async function showTutorial(){
   busy=wasBusy; if(S && !S.ended) render();
 }
 const CHANGELOG = [
+  {b:19, d:'2026-11-30', items:["👥 팀원 캐릭터: 팀에 들어가면 성격이 다른 동료 3명과 함께해요", "🤝 어울리기·팀 연습·승리로 유대를 쌓으면 매 분기 도움, 큰 경기 활약, 팀 전력 상승", "💌 팀원 이벤트 8종: 말다툼·생일·슬럼프·이적 제안·워크숍 등", "👋 이적한 옛 동료를 상대 팀에서 만나기, 업적 3종 추가"]},
   {b:18, d:'2026-11-30', items:["🎁 라이벌전 승리 보상: 인기·숙련도·멘탈·상금, 연승할수록 더 크게", "😤 연패를 끊으면 설욕 보너스, 져도 숙련도·운영이 조금 성장", "🎟️ 라이벌전 통산 5승·10승마다 특수훈련 +1, 인생 점수에도 반영", "🏅 라이벌 업적 2종 추가"]},
   {b:17, d:'2026-11-30', items:["📋 감독이 경기마다 상대를 분석해 작전을 추천 (확신할 때일수록 잘 맞아요)", "🎯 상대에 따라 최적의 작전이 달라지고, 경기 후 정답을 알려줘요", "🔥 라이벌전이 더 팽팽하게: 전력 차이가 좁혀지고 라이벌도 나를 따라 성장"]},
   {b:16, d:'2026-11-26', items:["🔧 게임을 시작하면 화면이 어둡게 가려지던 문제 수정"]},
@@ -2821,7 +2990,7 @@ function render(){
     <div class="bars">${bar('🖐️ 피지컬',S.phys,'phys')}${bar('🧠 운영',S.macro,'macro')}${bar('💎 멘탈',S.mental,'mental')}${bar('💪 체력',S.health,'health')}${bar('⭐ 인기',S.pop,'pop')}${bar('📚 학업',S.edu,'edu')}${bar('😵 피로',S.fatigue,'fatigue')}</div>
     <div class="genres">${S.genre
       ? genreBox(S.genre) + `<details class="others"><summary>다른 장르 ${others.length}개 보기</summary>${others.map(genreBox).join('')}</details>`
-      : GKEYS.map(genreBox).join('')}</div>${rivalCard()}${weeklyCard(true)}`;
+      : GKEYS.map(genreBox).join('')}</div>${mateCard()}${rivalCard()}${weeklyCard(true)}`;
   // 목표
   const G0 = goalInfo();
   let warn = S.injury>0 ? '🩹 부상 중이라 랭크와 팀 연습을 할 수 없어요.' : S.fatigue>70 ? '⚠️ 피로가 높아요. 계속 무리하면 슬럼프나 부상이 올 수 있어요.' : '';
