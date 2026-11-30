@@ -954,7 +954,10 @@ async function newYear(){
 async function milestones(){
   // 주력 장르 결정
   if(!S.genre && S.age>=16){ await chooseGenre(true); }
-  if(S.genre && S.age>=16 && !S.flags.rivalMet && !S.ended) await rivalIntro();
+  if(S.genre && S.age>=16 && !S.ended){
+    if(!S.flags.rivalMet) await rivalIntro();
+    else if(S.rv && S.rv.genre && S.rv.genre!==S.genre) await rivalSwap();
+  }
   // 입단 테스트
   if(S.genre && !S.team && S.age>=16 && S.mmr[S.genre]>=TRYOUT_MMR && S.turn>=S.tryCool) await tryout();
 }
@@ -1162,7 +1165,7 @@ function bond(m, v){
   if(S.mates.length>=3 && S.mates.every(x=>x.bond>=70)) S.flags.oneTeam=true;
 }
 function newMate(){
-  const used=[...(S.mates||[]),...(S.exMates||[])].map(m=>m.name).concat([S.name, S.rival]);
+  const used=[...(S.mates||[]),...(S.exMates||[])].map(m=>m.name).concat([S.name, S.rival], allRv().map(r=>r.name));
   const names=(MATE_NAMES[S.country==='KR'&&!S.abroad?'KR':'etc']).filter(n=>!used.includes(n));
   const roles=MATE_ROLES[S.genre].filter(r=>!(S.mates||[]).some(m=>m.role===r));
   const ps=Object.keys(PERSONAS).filter(k=>!(S.mates||[]).some(m=>m.p===k));
@@ -1420,7 +1423,7 @@ function rivalTurn(){
     const nm = S.q===1 ? '스프링' : '서머';
     const blocked = S.genre===R.genre && S.lastChamp===`${age}-${nm}` && !S.abroad;   // 같은 리그에 우승팀은 하나
     const str = .6*R.team.rating + .4*R.pw;
-    const chase = S.flags.rivalMet ? clamp(1 + (myWins()-rvWins())*.15, 1, 2.5) : 1;   // 우승 수에서 밀리면 더 독하게 쫓아온다
+    const chase = S.flags.rivalMet ? clamp(1 + rvLead(R)*.15, 1, 2.5) : 1;   // 우승 수에서 밀리면 더 독하게 쫓아온다
     if(!blocked && S.rvLostFinal!==`${age}-${nm}` && chance(clamp(1/(1+Math.exp(-(str-78)/5))*.32*chase, .01, .6))){
       R.trophies.league.push(`${age}세 ${nm}`); R.yearChamp=true;
       rvNews(`🏆 라이벌 ${R.name} 선수의 ${R.team.name}, ${nm} 우승!`);
@@ -1456,7 +1459,7 @@ async function rvRecord(win, where, final=false){
   await rvReward(win, final);
 }
 const RV_TICKETS = [5,10];   // 라이벌전 통산 승수 → 특수훈련 +1
-const rvScore = () => S.rv ? S.rv.h2h.w*50 + (S.rv.finalWins||0)*100 : 0;
+const rvScore = () => rvTotal('w')*50 + allRv().reduce((a,R)=>a+(R.finalWins||0),0)*100;
 /** 라이벌전 보상: 이기면 인기·숙련도·멘탈·상금(연승이면 더 크게), 져도 배우는 게 있다 */
 async function rvReward(win, final){
   const R=S.rv, prev=R.streak||0, b=snap();
@@ -1474,25 +1477,54 @@ async function rvReward(win, final){
   if(R.streak>=2) lines.push(`🔥 <b>${R.streak}연승!</b> 인기·상금 +${Math.round((mul-1)*100)}%`);
   if(prev<=-2){ fx({mental:4, pop:3}); lines.push(`😤 <b>설욕!</b> ${-prev}연패를 끊어 멘탈과 인기가 더 올랐다`); hist(`라이벌 ${R.name} 선수 상대 ${-prev}연패를 끊다`,'good'); }
   if(R.streak===3) hist(`라이벌 ${R.name} 선수의 천적으로 불리다 (3연승)`,'key');
-  if(RV_TICKETS.includes(R.h2h.w)){ S.specialMax=spMax()+1; S.special++; lines.push(`🎟️ <b>라이벌전 통산 ${R.h2h.w}승!</b> 특수훈련 +1`); hist(`라이벌전 통산 ${R.h2h.w}승 달성`,'key'); }
+  const tw=rvTotal('w');   // 통산 승수는 모든 라이벌을 합쳐서
+  if(RV_TICKETS.includes(tw)){ S.specialMax=spMax()+1; S.special++; lines.push(`🎟️ <b>라이벌전 통산 ${tw}승!</b> 특수훈련 +1`); hist(`라이벌전 통산 ${tw}승 달성`,'key'); }
   const chips=diffHtml(b,snap());
   log(`🔥 라이벌 ${esc(R.name)} 선수를 꺾었다! 상금 ${won(cash)}`, chips, 'key');
-  const next=RV_TICKETS.find(n=>n>R.h2h.w);
+  const next=RV_TICKETS.find(n=>n>tw);
   await info('🔥 라이벌전 승리 보상', `<p>온 커뮤니티가 들썩인다. 라이벌 <b>${esc(R.name)}</b> 선수와의 상대전적 <b>${R.h2h.w}승 ${R.h2h.l}패</b></p>${chips}
-    ${lines.map(x=>`<p>${x}</p>`).join('')}<p class="muted">인생 점수 +${50+(final?100:0)}${next?` · 특수훈련 +1까지 ${next-R.h2h.w}승`:''}</p>`, 'win');
+    ${lines.map(x=>`<p>${x}</p>`).join('')}<p class="muted">인생 점수 +${50+(final?100:0)}${next?` · 특수훈련 +1까지 ${next-tw}승`:''}</p>`, 'win');
 }
-async function rivalIntro(){
+/* 장르를 바꾸면 라이벌도 바뀐다. 떠난 장르의 라이벌은 '옛 라이벌'로 남고, 돌아오면 다시 만난다 */
+const allRv = () => [...(S.oldRivals||[]), S.rv].filter(Boolean);
+const rvTotal = k => allRv().reduce((a,R)=>a+R.h2h[k],0);
+const rvStreakBest = () => Math.max(0, ...allRv().map(R=>R.bestStreak||0));
+// 그 라이벌과 같은 장르에서 경쟁하는 동안의 내 우승 수
+const rvMine = (R,k) => (R.mine?R.mine[k]:0) + (R===S.rv ? S.trophies[k].length-(R.base?R.base[k]:0) : 0);
+const cupPts = (l,w) => l + w*3;
+const rvLead = R => cupPts(rvMine(R,'league'),rvMine(R,'worlds')) - cupPts(R.trophies.league.length,R.trophies.worlds.length);
+async function rivalSwap(){
+  const old=S.rv;
+  old.mine={league:rvMine(old,'league'), worlds:rvMine(old,'worlds')}; old.mil=0;
+  if(!old.retired) old.after=`${GENRES[old.genre].name} 무대에 남아 활동 중`;
+  S.oldRivals=[...(S.oldRivals||[]), old];
+  const back=S.oldRivals.find(r=>r!==old && r.genre===S.genre && !r.retired);
+  if(back){ S.oldRivals=S.oldRivals.filter(r=>r!==back); back.team=null; back.tier=null; back.yearChamp=false; S.rv=back; S.rival=back.name; }
+  else {
+    const used=S.oldRivals.map(r=>r.name.replace(/ \d+세$/,'')), left=RIVALS.filter(n=>!used.includes(n));
+    S.rival=pick(left.length?left:RIVALS); S.rv=newRival(); S.rv.genre=S.genre;
+    S.rv.pw=rand(60,72); S.rv.cap=rand(78,92);   // 그 장르에서 이미 자리 잡은 선수
+    if(S.age>=27) S.rv.milDone=true;
+  }
+  S.rv.base={league:S.trophies.league.length, worlds:S.trophies.worlds.length};
+  hist(`옛 라이벌 ${old.name} 선수와 다른 길을 걷다`,'key');
+  await rivalIntro(old, !!back);
+}
+async function rivalIntro(old=null, back=false){
   const R=S.rv; S.flags.rivalMet=true;
   if(!R.genre) R.genre=S.genre;
   R.pw = Math.max(R.pw, pw()*rand(.9,1.15));
-  const i = await modal({title:'🔥 라이벌 등장', html:`
-    <p>같은 ${GENRES[R.genre].game} 랭커 중에 동갑내기 천재 <b>'${esc(R.name)}'</b> 선수가 혜성처럼 나타났다.</p>
+  const i = await modal({title: back?'🔥 라이벌과의 재회':old?'🔥 새로운 라이벌':'🔥 라이벌 등장', html:`
+    ${old?`<p class="muted">📱 ${esc(old.name)}: "정말 ${GENRES[old.genre].name} 무대를 떠나는구나. ${old.h2h.w+old.h2h.l?`우리 승부는 ${old.h2h.w}승 ${old.h2h.l}패에서 멈추네. `:''}거기서도 지지 마라."</p>`:''}
+    <p>${back?`<b>'${esc(R.name)}'</b> 선수가 씩 웃는다. "돌아왔네? 그동안 심심했는데." ${GENRES[R.genre].game}에서 승부가 다시 시작된다.`
+      :old?`${GENRES[R.genre].game}의 터줏대감 <b>'${esc(R.name)}'</b> 선수가 인터뷰에서 나를 콕 집었다. "다른 장르에서 온 선수가 여기서도 통할까요?"`
+      :`같은 ${GENRES[R.genre].game} 랭커 중에 동갑내기 천재 <b>'${esc(R.name)}'</b> 선수가 혜성처럼 나타났다.`}</p>
     <p class="muted">커뮤니티는 벌써 둘을 비교하기 시작했다. 이제부터 라이벌의 소식이 📰 뉴스로 들려오고, 프로 무대에서 맞붙게 된다.</p>
     <div class="vs"><span>${CT().flag} ${esc(S.name)}<br><small class="muted">전투력 ${Math.round(pw())}</small></span><span class="mid">VS</span><span>${CT().flag} ${esc(R.name)}<br><small class="muted">전투력 ${Math.round(R.pw)}</small></span></div>`,
     choices:[{label:'🔥 반드시 이긴다!', desc:'숙련도↑ 피로↑'},{label:'🧘 나는 내 길을 간다', desc:'멘탈↑'}], kind:'event'});
-  hist(`라이벌 '${R.name}' 선수 등장`,'key');
-  if(i===0){ S.flags.rival=true; fx({skill:3,fatigue:10,mental:2}); log('🔥 라이벌을 의식하며 연습량을 두 배로 늘렸다.','','key'); }
-  else { fx({mental:5}); log('🧘 남과 비교하지 않기로 했다.','',''); }
+  hist(back?`라이벌 '${R.name}' 선수와 재회`:`${old?'새로운 ':''}라이벌 '${R.name}' 선수 등장`,'key');
+  if(i===0){ S.flags.rival=true; fx(old?{skill:1.5,fatigue:10,mental:1}:{skill:3,fatigue:10,mental:2}); log('🔥 라이벌을 의식하며 연습량을 두 배로 늘렸다.','','key'); }
+  else { fx({mental:old?2:5}); log('🧘 남과 비교하지 않기로 했다.','',''); }
 }
 function rivalCard(){
   const R=S.rv; if(!R || !S.flags.rivalMet) return '';
@@ -1503,21 +1535,23 @@ function rivalCard(){
     <div>🏆 ${R.trophies.league.length} · 🌍 ${R.trophies.worlds.length} · 상대전적 <b>${R.h2h.w}승 ${R.h2h.l}패</b>${Math.abs(R.streak||0)>=2?` · ${R.streak>0?`🔥 ${R.streak}연승`:`😤 ${-R.streak}연패`}`:''}</div></div>`;
 }
 const myWins = () => S.trophies.league.length + S.trophies.worlds.length*3;
-const rvWins = () => S.rv ? S.rv.trophies.league.length + S.rv.trophies.worlds.length*3 : 0;
+const rvWins = () => allRv().reduce((a,R)=>a+cupPts(R.trophies.league.length,R.trophies.worlds.length),0);
 function rivalVerdict(){
   const a=myWins(), b=rvWins();
   return a>b ? '🏅 승자는 나! 라이벌보다 더 많은 영광을 누렸다' : a<b ? '😤 라이벌이 한 수 위였다… 그래도 서로가 있어 더 강해졌다' : '🤝 막상막하. 둘 다 시대를 대표하는 선수였다';
 }
 function rivalEndHtml(){
-  const R=S.rv; if(!R || !S.flags.rivalMet) return '';
-  return `<h3 style="margin:14px 0 6px">🔥 나 vs 라이벌 ${esc(R.name)}</h3>
+  if(!S.rv || !S.flags.rivalMet) return '';
+  const list=allRv().reverse();
+  return list.map(R=>`<h3 style="margin:14px 0 6px">🔥 나 vs ${R===S.rv?'':'옛 '}라이벌 ${esc(R.name)}${list.length>1&&R.genre?` <small class="muted">${GENRES[R.genre].icon} ${GENRES[R.genre].name}</small>`:''}</h3>
     <div class="rvcmp"><div></div><b>나</b><b>${esc(R.name)}</b>
-      <div class="muted">리그 우승</div><div>${S.trophies.league.length}</div><div>${R.trophies.league.length}</div>
-      <div class="muted">월드 우승</div><div>${S.trophies.worlds.length}</div><div>${R.trophies.worlds.length}</div>
+      <div class="muted">리그 우승</div><div>${rvMine(R,'league')}</div><div>${R.trophies.league.length}</div>
+      <div class="muted">월드 우승</div><div>${rvMine(R,'worlds')}</div><div>${R.trophies.worlds.length}</div>
       <div class="muted">최고 전투력</div><div>${Math.round(S.peakPw||pw())}</div><div>${Math.round(R.peak||R.pw)}</div>
       <div class="muted">상대전적</div><div>${R.h2h.w}승</div><div>${R.h2h.l}승</div></div>
+    <div class="muted" style="font-size:13px;margin-top:4px">${R!==S.rv&&!R.retired?`${R.after}`:`라이벌은 ${R.retired?`은퇴 후 ${R.after}`:'아직 현역'}`}</div>`).join('')+`
     ${rvScore()?`<div class="muted" style="font-size:13px;margin-top:4px">🎁 라이벌전 보너스 점수 <b style="color:var(--gold)">+${rvScore().toLocaleString()}</b></div>`:''}
-    <div class="muted" style="font-size:13px;margin-top:4px">${rivalVerdict()} · 라이벌은 ${R.retired?`은퇴 후 ${R.after}`:'아직 현역'}</div>`;
+    <div class="muted" style="font-size:13px;margin-top:4px">${rivalVerdict()}</div>`;
 }
 
 async function regularSeason(name){
@@ -1916,7 +1950,7 @@ const HIDDEN = [
    {label:'가르침을 받는다', run:()=>{ for(const k of ['phys','macro','mental']) S.talent[k]=Math.min(1.35, S.talent[k]+.06); hist('PC방의 유령에게 가르침을 받다','key'); return '정신을 차려보니 아침이었다. 손끝 감각이 완전히 달라졌다. (모든 성장 재능 상승)'; }},
    {label:'도망친다', run:()=>{ fx({mental:-3}); return '다음 날 알아보니 그 자리는… 10년 전에 폐업한 PC방이었다.'; }}]},
  {id:'h_rival', p:.004, cond:()=>!!S.flags.rivalMet&&!!S.rv&&!S.rv.retired&&S.age>=22, title:'💌 라이벌의 고백', text:()=>`라이벌 '${S.rv.name}' 선수가 털어놓았다. "사실 나, 14살 때 PC방에서 너 플레이하는 거 보고 게임 시작했어."`, choices:[
-   {label:'"…나도 너 덕분에 여기까지 왔어"', run:()=>{ S.flags.rivalBond=true; fx({mental:10}); hist(`라이벌 ${S.rv.name} 선수와 진짜 친구가 되다`,'key'); return '둘은 한참을 웃었다. 경기장에선 적, 경기장 밖에선 친구다.'; }}]},
+   {label:'"…나도 너 덕분에 여기까지 왔어"', run:()=>{ S.flags.rivalBond=S.rv.name; fx({mental:10}); hist(`라이벌 ${S.rv.name} 선수와 진짜 친구가 되다`,'key'); return '둘은 한참을 웃었다. 경기장에선 적, 경기장 밖에선 친구다.'; }}]},
  {id:'h_letter', p:.006, cond:()=>S.age>=24&&!!S.genre, title:'📼 14살의 편지', text:'이사하다가 14살의 내가 쓴 편지를 찾았다. "미래의 나에게. 프로게이머가 됐니?"', choices:[
    {label:'답장을 써 본다', run:()=>{ if(S.wasPro){ fx({mental:12}); return '"응, 됐어. 그리고 생각보다 훨씬 멋진 일들이 있었어."'; } fx({mental:6}); return '"아직이야. 그래도 포기하진 않았어."'; }}]},
 ];
@@ -1965,7 +1999,7 @@ async function askSwitch(){
   if(busy) return;
   const others=GKEYS.filter(g=>g!==S.genre);
   const i = await modal({title:'🔄 장르 전향', html:`<p>어떤 장르로 전향할까요?</p>
-    <ul class="pbp"><li>현재 소속팀을 떠나고, 인기가 절반이 된다</li><li>새 장르 랭크로 다시 입단 테스트를 받아야 한다</li><li>두 장르에서 우승하면 전설의 칭호를 얻는다</li></ul>`,
+    <ul class="pbp"><li>현재 소속팀을 떠나고, 인기가 절반이 된다</li><li>새 장르 랭크로 다시 입단 테스트를 받아야 한다</li><li>새 장르에서 새로운 라이벌을 만난다</li><li>두 장르에서 우승하면 전설의 칭호를 얻는다</li></ul>`,
     choices:[...others.map(o=>({label:`${GENRES[o].icon} ${GENRES[o].game}`, desc:`재능 ${S.played[o]>=3?stars(o):'???'} · ${tierOf(S.mmr[o])} · 예상 전투력 ${Math.round(power(o))}`})),{label:'취소'}]});
   if(i<others.length){ doSwitch(others[i]); render(); save(); }
 }
@@ -2058,12 +2092,12 @@ function buildRecapSlides(){
       : '<div class="rc-sub">트로피는 없었지만, 꿈을 향한 도전만큼은 진짜였다.</div>'}`});
   // 5-2. 라이벌
   if(S.flags.rivalMet && S.rv){
-    const Rv=S.rv;
+    const Rv=allRv().sort((a,b)=>(b.h2h.w+b.h2h.l)-(a.h2h.w+a.h2h.l))[0];
     slides.push({ms:5200, html:`<div class="rc-kicker">RIVAL</div><div class="rc-h">평생의 라이벌, ${esc(Rv.name)}</div>
       <div class="rc-grid" style="grid-template-columns:repeat(3,1fr);max-width:480px;margin:0 auto">
         <div style="animation-delay:.1s"><span>&nbsp;</span><b style="font-size:18px">나</b></div><div style="animation-delay:.1s"><span>&nbsp;</span><b style="font-size:18px">vs</b></div><div style="animation-delay:.1s"><span>&nbsp;</span><b style="font-size:18px">${esc(Rv.name)}</b></div>
-        <div style="animation-delay:.4s"><b>${S.trophies.league.length}</b><span>리그</span></div><div style="animation-delay:.4s"><span>리그 우승</span></div><div style="animation-delay:.4s"><b>${Rv.trophies.league.length}</b><span>리그</span></div>
-        <div style="animation-delay:.7s"><b>${S.trophies.worlds.length}</b><span>월드</span></div><div style="animation-delay:.7s"><span>월드 우승</span></div><div style="animation-delay:.7s"><b>${Rv.trophies.worlds.length}</b><span>월드</span></div>
+        <div style="animation-delay:.4s"><b>${rvMine(Rv,'league')}</b><span>리그</span></div><div style="animation-delay:.4s"><span>리그 우승</span></div><div style="animation-delay:.4s"><b>${Rv.trophies.league.length}</b><span>리그</span></div>
+        <div style="animation-delay:.7s"><b>${rvMine(Rv,'worlds')}</b><span>월드</span></div><div style="animation-delay:.7s"><span>월드 우승</span></div><div style="animation-delay:.7s"><b>${Rv.trophies.worlds.length}</b><span>월드</span></div>
         <div style="animation-delay:1s"><b>${Rv.h2h.w}</b><span>승</span></div><div style="animation-delay:1s"><span>상대전적</span></div><div style="animation-delay:1s"><b>${Rv.h2h.l}</b><span>승</span></div>
       </div><div class="rc-sub">${rivalVerdict()}</div>`});
   }
@@ -2167,9 +2201,9 @@ const ACHS = [
   {id:'mate90', cat:'fun', ic:'🤝', name:'평생의 동료', desc:'팀원과의 유대 90 달성', test:()=>(S.bestBond||0)>=90},
   {id:'oneteam', cat:'challenge', ic:'🫂', name:'원 팀', desc:'팀원 세 명 모두와 유대 70 이상', test:()=>!!S.flags.oneTeam},
   {id:'exmate', cat:'fun', ic:'👋', name:'엇갈린 유니폼', desc:'옛 동료가 있는 팀을 상대로 승리', test:()=>H(/옛 동료 .* 승리/)},
-  {id:'rival10', cat:'challenge', ic:'⚡', name:'라이벌 사냥꾼', desc:'라이벌과의 공식전에서 통산 10승', test:()=>!!S.rv&&S.rv.h2h.w>=10},
-  {id:'rivalstreak', cat:'challenge', ic:'😈', name:'천적', desc:'라이벌과의 공식전에서 3연승', test:()=>!!S.rv&&(S.rv.bestStreak||0)>=3},
-  {id:'rivalh2h', cat:'fun', ic:'⚔️', name:'숙명의 맞대결', desc:'라이벌과 공식전에서 10번 만나기', test:()=>!!S.rv&&S.rv.h2h.w+S.rv.h2h.l>=10},
+  {id:'rival10', cat:'challenge', ic:'⚡', name:'라이벌 사냥꾼', desc:'라이벌과의 공식전에서 통산 10승', test:()=>rvTotal('w')>=10},
+  {id:'rivalstreak', cat:'challenge', ic:'😈', name:'천적', desc:'라이벌과의 공식전에서 3연승', test:()=>rvStreakBest()>=3},
+  {id:'rivalh2h', cat:'fun', ic:'⚔️', name:'숙명의 맞대결', desc:'라이벌과 공식전에서 10번 만나기', test:()=>rvTotal('w')+rvTotal('l')>=10},
   {id:'daily1', cat:'fun', ic:'📅', name:'오늘의 도전자', desc:'오늘의 시드를 끝까지 플레이하기', end:true, test:()=>!!S.daily},
   {id:'arcade', cat:'fun', ic:'🕹️', name:'오락실의 전설', desc:'오락실의 전설을 꺾기', test:()=>H(/오락실의 전설을 꺾다/)},
 ];
@@ -2272,7 +2306,7 @@ const WEEKLY_POOL = {
     {id:'e_league', t:'리그 우승 1회', test:()=>lw()>=1},
     {id:'e_event', t:'한 인생에서 이벤트 15종 겪기', test:()=>Object.keys(S.seen||{}).length>=15},
     {id:'e_mini', t:'미니게임에서 90점 이상 받기', test:()=>(S.mini90||0)>=1},
-    {id:'e_rival', t:'라이벌과 공식전 5번 만나기', test:()=>!!S.rv&&S.rv.h2h.w+S.rv.h2h.l>=5},
+    {id:'e_rival', t:'라이벌과 공식전 5번 만나기', test:()=>rvTotal('w')+rvTotal('l')>=5},
   ],
   normal: [
     {id:'n_dirt', t:'흙수저로 1군 데뷔하기', test:()=>S.family.name==='흙수저'&&S.wasPro},
@@ -2353,7 +2387,7 @@ const HIDDEN_ENDING_IC = ['🗿','🤝','🎮','🏢','🎬','🤖'];
 function careerText(){
   const c=S.career;
   if(c==='hall') return ['명예의 전당','e스포츠 명예의 전당에 헌액되었다. 내 이름을 딴 대회가 매년 열린다.'];
-  if(c==='rivalteam') return ['라이벌과 공동 창단',`평생의 라이벌 ${S.rv?S.rv.name:''} 선수와 함께 새 팀을 창단했다. 감독석에 나란히 앉은 두 사람.`];
+  if(c==='rivalteam') return ['라이벌과 공동 창단',`평생의 라이벌 ${typeof S.flags.rivalBond==='string'?S.flags.rivalBond:S.rv?S.rv.name:''} 선수와 함께 새 팀을 창단했다. 감독석에 나란히 앉은 두 사람.`];
   if(c==='dev') return ['게임 개발자','직접 기획한 게임이 e스포츠 정식 종목이 되었다. 이제 선수들이 내가 만든 게임으로 경쟁한다.'];
   if(c==='owner') return ['건물주 게이머','빌딩 1층에 PC방을 차리고, 꼭대기 층에서 매일 랭크를 돌린다. 이것이 진짜 인생 2회차.'];
   if(c==='actor') return ['영화배우','영화가 대박 나며 배우로 전향했다. 레드카펫 위의 전직 프로게이머.'];
@@ -2687,7 +2721,7 @@ const BADGES = [
   {ic:'🥇', lv:2, name:'금메달리스트', desc:'아시안게임 금메달', test:()=>!!S.flags.gold},
   {ic:'🃏', lv:2, name:'만능', desc:'두 장르에서 우승', test:()=>S.champGenres.length>=2},
   {ic:'🧱', lv:2, name:'흙수저 신화', desc:'흙수저로 리그 우승', test:()=>S.family.name==='흙수저'&&S.trophies.league.length>=1},
-  {ic:'😈', lv:2, name:'천적', desc:'라이벌 상대 3연승', test:()=>!!S.rv&&(S.rv.bestStreak||0)>=3},
+  {ic:'😈', lv:2, name:'천적', desc:'라이벌 상대 3연승', test:()=>rvStreakBest()>=3},
   {ic:'🎬', lv:2, name:'강심장', desc:'승부처 세트 8승', test:()=>(S.clutchW||0)>=8},
   {ic:'🌱', lv:2, name:'청출어람', desc:'부모보다 높은 점수', test:()=>!!S.legacy&&computeScore()>S.legacy.parent.score},
   {ic:'📚', lv:2, name:'수집가', desc:'업적 30개 달성', test:()=>Object.keys(getCol().ach).length>=30},
@@ -2831,6 +2865,7 @@ async function showTutorial(){
   busy=wasBusy; if(S && !S.ended) render();
 }
 const CHANGELOG = [
+  {b:21, d:'2026-11-30', items:["🔥 장르를 전향하면 새 장르에서 새로운 라이벌이 나타나요", "📱 떠난 장르의 라이벌은 옛 라이벌로 남고, 돌아가면 다시 만나요", "⚔️ 통산 승수·업적·보너스 점수는 모든 라이벌을 합쳐서 계산"]},
   {b:20, d:'2026-11-30', items:["🎬 승부처 선택: 라이벌전·토너먼트의 마지막 세트나 벼랑 끝에서 승부수를 던질지 골라요", "🎖️ 랭킹 배지 19종: 이번 인생의 기록으로 얻은 배지를 이름 옆에 3개까지", "🏅 업적 2종 추가: 강심장, 인생은 한 방"]},
   {b:19, d:'2026-11-30', items:["👥 팀원 캐릭터: 팀에 들어가면 성격이 다른 동료 3명과 함께해요", "🤝 어울리기·팀 연습·승리로 유대를 쌓으면 매 분기 도움, 큰 경기 활약, 팀 전력 상승", "💌 팀원 이벤트 8종: 말다툼·생일·슬럼프·이적 제안·워크숍 등", "👋 이적한 옛 동료를 상대 팀에서 만나기, 업적 3종 추가"]},
   {b:18, d:'2026-11-30', items:["🎁 라이벌전 승리 보상: 인기·숙련도·멘탈·상금, 연승할수록 더 크게", "😤 연패를 끊으면 설욕 보너스, 져도 숙련도·운영이 조금 성장", "🎟️ 라이벌전 통산 5승·10승마다 특수훈련 +1, 인생 점수에도 반영", "🏅 라이벌 업적 2종 추가"]},
