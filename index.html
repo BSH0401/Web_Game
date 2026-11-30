@@ -198,6 +198,7 @@ details.others summary{cursor:pointer;color:var(--muted);font-size:12.5px;paddin
 .entry.new{animation:slidein .35s ease-out}
 @keyframes slidein{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 .modal[data-kind=match]{border-color:var(--accent)}
+.modal[data-kind=clutch]{border-color:#ff8a5c;box-shadow:0 0 45px rgba(255,120,80,.25);background:linear-gradient(160deg,#2a1714,var(--panel))}
 .modal[data-kind=event]{border-color:#4a3a73}
 #mini{position:fixed;inset:0;z-index:65;background:rgba(5,7,12,.78);display:flex;align-items:center;justify-content:center;padding:16px}
 #mini.hide{display:none}
@@ -236,6 +237,16 @@ details.others summary{cursor:pointer;color:var(--muted);font-size:12.5px;paddin
 .rtab{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted)}
 .rtab.on{border-color:var(--accent);background:#1b2440;color:#cfe0ff;font-weight:700}
 .rkcap{margin:0 0 6px;font-size:12.5px}
+.bdg{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:13px;margin-left:4px;vertical-align:middle;border:1px solid #4a5570;background:#1c2233}
+.bdg.lv2{border-color:#9d7bff;background:#271f42}
+.bdg.lv3{border-color:var(--gold);background:#3a2d10;box-shadow:0 0 8px rgba(255,209,102,.4)}
+.bdgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:7px}
+.bdgb{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:8px;color:var(--muted);text-align:center;font-weight:400;opacity:.6;cursor:pointer}
+.bdgb span{font-size:22px;display:block}.bdgb b{display:block;font-size:13px;color:var(--text)}.bdgb small{font-size:11px}
+.bdgb.on{opacity:1;background:#1d2640;border-color:#7d8db5}
+.bdgb.on.lv2{border-color:#9d7bff;background:#271f42}
+.bdgb.on.lv3{border-color:var(--gold);background:#3a2d10;box-shadow:0 0 12px rgba(255,209,102,.25)}
+.bdgl{margin-top:10px;font-size:12.5px}.bdgl div{padding:3px 0}
 .seedtag{font-size:11px;color:var(--gold);margin-left:5px;font-weight:600}
 .modal[data-kind=hidden]{border-color:#c9a2ff;box-shadow:0 0 50px rgba(201,162,255,.28);background:linear-gradient(160deg,#1e1730,var(--panel))}
 .hiddentag{display:inline-block;font-size:12px;color:#e4cfff;background:#2c2048;border:1px solid #6b4fa8;border-radius:999px;padding:2px 10px;margin:2px 0 6px}
@@ -725,6 +736,7 @@ function modal({title, html='', choices=[{label:'확인'}], kind=''}){
     else if(/^💀 패배/.test(title)) SFX.play('lose');
     else if(kind==='hidden' && choices.length>1) SFX.play('mystic');
     else if(kind==='event' && choices.length>1) SFX.play('event');
+    else if(kind==='clutch') SFX.play('swoosh');
     else if(kind==='win') SFX.play(/우승|세계 정상|금메달/.test(title) ? 'fanfare' : 'chime');
     else if(kind==='lose') SFX.play('bad');
     $('#mTitle').textContent = title;
@@ -1271,6 +1283,34 @@ function coachPlan(opp, stage, pct, nat){
   const text = `${pick(COACH_OPEN[open])} ${pick(SCOUT[S.genre][say])} ${pick(sure?COACH_SURE:COACH_MAYBE).replace('T', tacName(T[say]))}`;
   return {best, say, exp, sure, text, who: nat ? '국가대표 감독' : '감독'};
 }
+/* ================= 승부처 선택 ================= */
+const CLUTCH = {
+  moba:{bet:['🐉 고대 용에 올인','용을 먼저 때리고 싸움을 건다'], calm:['👁️ 시야부터 장악','서두르지 않고 상대를 기다린다']},
+  fps: {bet:['💥 전원 돌격','숨 돌릴 틈 없이 밀어붙인다'], calm:['🧯 재정비하고 다시','무기를 아끼고 다음을 노린다']},
+  rts: {bet:['⚔️ 전 병력 올인','이 한 번의 교전에 전부 건다'], calm:['🏰 수비를 굳힌다','막아 내고 자원에서 앞선다']},
+  fight:{bet:['🌟 초필살기를 노린다','맞으면 끝, 빗나가도 끝'], calm:['🛡️ 거리를 잰다','상대가 먼저 움직이게 한다']},
+  br:  {bet:['🔫 적진 돌격','지금 치지 않으면 늦는다'], calm:['🌿 자기장 끝에서 버틴다','남들이 먼저 싸우게 둔다']},
+};
+/** 마지막 세트나 벼랑 끝에서 한 번: 이 세트의 승률을 바꾸는 선택 */
+async function clutchChoice(p, w, l, need, stage, opp, nat, bounds){
+  const C=CLUTCH[S.genre], lim=x=>clamp(x, bounds[0], bounds[1]), pc=x=>Math.round(x*100);
+  const ok = clamp(.5 + (S.phys-65)/160 + (S.mental-65)/260, .25, .7);      // 승부수 성공률
+  const hi=lim(p+.22), lo=lim(p-.2), calm=lim(p + clamp((S.mental-50)/700, -.04, .05));
+  const m = nat ? null : [...(S.mates||[])].sort((a,b)=>b.bond-a.bond)[0];
+  const trust = lim(p + (m ? clamp((m.bond-48)/420, -.06, .1) : clamp((S.macro-50)/600, -.04, .06)));
+  const last = w===need-1;
+  const i = await modal({title: last ? '🎬 승부처 · 마지막 세트' : '🎬 승부처 · 벼랑 끝', kind:'clutch', html:`
+    <div class="score">${w} : ${l}</div>
+    <p style="text-align:center">${esc(opp.name)} · ${esc(stage)}<br>${last?'이 한 세트에 모든 것이 걸렸다. 손끝이 떨려 온다.':'한 세트만 더 지면 끝이다. 흐름을 바꿔야 한다.'}</p>`,
+    choices:[
+      {label:C.bet[0], desc:`${C.bet[1]} · 성공률 ${pc(ok)}% (성공하면 세트 승률 ${pc(hi)}%, 실패하면 ${pc(lo)}%)`},
+      {label:C.calm[0], desc:`${C.calm[1]} · 세트 승률 ${pc(calm)}%`},
+      m ? {label:`🤝 ${esc(m.name)} 선수를 믿는다`, desc:`유대 ${Math.round(m.bond)} · 세트 승률 ${pc(trust)}%`}
+        : {label:'📣 타임아웃을 부른다', desc:`작전을 다시 짠다 · 세트 승률 ${pc(trust)}%`}]});
+  if(i===0){ const good=chance(ok); return {p:good?hi:lo, bet:true, text: good?`${C.bet[0]} <b>성공!</b>`:`${C.bet[0]} 실패…`}; }
+  if(i===1) return {p:calm, text:C.calm[0]};
+  return {p:trust, mate:m, text: m?`🤝 ${esc(m.name)} 선수를 믿었다`:'📣 타임아웃'};
+}
 let lastScore = [0,0];   // 직전 주요 경기의 세트 스코어
 async function featured(opp, stage, bo, weight=1, nat=null){
   const g=S.genre, G=GENRES[g], need=Math.ceil(bo/2);
@@ -1297,7 +1337,21 @@ async function featured(opp, stage, bo, weight=1, nat=null){
   }
   const p=opp.rival ? rvProb(base+mod-.5) : clamp(.5 + (base+mod-.5)*V, .05, .95);
   let w=0,l=0,n=1; const lines=[];
-  while(w<need && l<need){ const win=chance(p); win?w++:l++; lines.push(setLine(g,n++,win)); }
+  let clutch=null;
+  while(w<need && l<need){
+    let sp=p, here=false;
+    // 라이벌전·큰 무대의 마지막 세트, 또는 결승의 벼랑 끝. 한 경기에 한 번
+    if(!clutch && S.injury<=0 && l===need-1 && (w===need-1 ? opp.rival||weight>=3 : /결승/.test(stage)&&bo>=5)){
+      clutch = await clutchChoice(p, w, l, need, stage, opp, nat, opp.rival?[.2,.8]:[.05,.95]); sp=clutch.p; here=true;
+    }
+    const win=chance(sp); win?w++:l++; lines.push(setLine(g,n++,win));
+    if(here){ clutch.win=win; lines[lines.length-1]=lines[lines.length-1].replace(/<\/li>$/, ' 🎬</li>'); }
+  }
+  if(clutch && clutch.win){
+    S.clutchW=(S.clutchW||0)+1; S.pop=clamp(S.pop+1);
+    if(clutch.mate){ bond(clutch.mate,4); }
+    if(w===need && clutch.bet && /결승/.test(stage)){ S.flags.clutchFinal=true; hist(`${stage} 승부수로 짜릿한 승리`,'good'); }
+  } else if(clutch && clutch.mate) bond(clutch.mate,-1);
   const win = w===need; lastScore=[w,l];
   win ? S.mw++ : S.ml++;
   let pog=false;
@@ -1310,7 +1364,7 @@ async function featured(opp, stage, bo, weight=1, nat=null){
   await modal({title: win?'🏆 승리!':'💀 패배', html:`
     <p class="muted" style="text-align:center">${esc(stage)} · 작전: ${tName}${perf!=null?` · 🕹️ 미니게임 ${Math.round(perf*100)}점 (승률 ${perf>=.5?'+':''}${Math.round((perf-.5)*20)}%)`:''}</p>
     <div class="score">${w} : ${l}</div><ul class="pbp">${lines.join('')}</ul>
-    ${help?`<p style="text-align:center;margin:8px 0">${help.text}</p>`:''}${ex?`<p class="muted" style="text-align:center">${win?`🤝 경기 후 옛 동료 ${esc(ex.name)} 선수와 포옹했다 (인기 +2)`:`🤝 옛 동료 ${esc(ex.name)} 선수가 어깨를 두드려 줬다 (멘탈 +2)`}</p>`:''}
+    ${clutch?`<p style="text-align:center;margin:8px 0">🎬 승부처: ${clutch.text} → ${clutch.win?'<b style="color:var(--good)">세트 승리</b>':'세트 패배'}</p>`:''}${help?`<p style="text-align:center;margin:8px 0">${help.text}</p>`:''}${ex?`<p class="muted" style="text-align:center">${win?`🤝 경기 후 옛 동료 ${esc(ex.name)} 선수와 포옹했다 (인기 +2)`:`🤝 옛 동료 ${esc(ex.name)} 선수가 어깨를 두드려 줬다 (멘탈 +2)`}</p>`:''}
     ${plan?`<p class="muted coachr">📋 ${plan.say===plan.best?'감독의 판단 적중!':'감독의 판단이 빗나갔다.'} 가장 잘 통하는 작전은 <b>${tacName(G.tactics[plan.best])}</b>${plan.mine===plan.best?' · 🎯 나도 정답을 골랐다':''}</p>`:''}
     ${pog?'<p class="pog">🌟 POG(Player of the Game) 선정!</p>':''}`, choices:[{label:'계속'}], kind: win?'win':'lose'});
   return win;
@@ -2108,6 +2162,8 @@ const ACHS = [
   // 재미
   {id:'scammed', cat:'fun', ic:'😵', name:'사회 초년생', desc:'입단 테스트 사기 당하기', test:()=>H(/사기 피해/)},
   {id:'rivalwin', cat:'fun', ic:'🔥', name:'라이벌 격파', desc:'라이벌 맞대결에서 승리', test:()=>H(/라이벌 .* (완승|신승)/)},
+  {id:'clutch5', cat:'challenge', ic:'🎬', name:'강심장', desc:'한 인생에서 승부처 세트를 8번 이기기', test:()=>(S.clutchW||0)>=8},
+  {id:'clutchfinal', cat:'fun', ic:'🎲', name:'인생은 한 방', desc:'결승에서 승부수를 던져 승리', test:()=>!!S.flags.clutchFinal},
   {id:'mate90', cat:'fun', ic:'🤝', name:'평생의 동료', desc:'팀원과의 유대 90 달성', test:()=>(S.bestBond||0)>=90},
   {id:'oneteam', cat:'challenge', ic:'🫂', name:'원 팀', desc:'팀원 세 명 모두와 유대 70 이상', test:()=>!!S.flags.oneTeam},
   {id:'exmate', cat:'fun', ic:'👋', name:'엇갈린 유니폼', desc:'옛 동료가 있는 팀을 상대로 승리', test:()=>H(/옛 동료 .* 승리/)},
@@ -2323,8 +2379,10 @@ function showEnding(){
     worlds:S.trophies.worlds.length, leagues:S.trophies.league.length, age:S.age, date: S.daily || date, v: S.daily ? 2 : 1};
   if(S.daily && S.daily===today()){ const dr=dailyRec(); if(score>dr.best){ dr.best=score; storeSet('pg_daily', dr); } }
   saveLocalRecord(S.rankRec);
+  S.badges = [];
   const weeklyGot = checkWeekly();
   checkAch(true);
+  S.badges = badgesEarned().slice(0,BADGE_MAX).map(b=>b.ic); applyBadges();
   if(!S.statDone){ S.statDone=true; bumpStats(S.daily ? ['finishes','dailyPlays'] : ['finishes']); }
   setTimeout(checkNewVersion, 2500);
   const newAch = (S.newAch||[]).map(id=>ACHS.find(a=>a.id===id)).filter(Boolean);
@@ -2360,6 +2418,7 @@ function showEnding(){
     ${newAch.length ? `<div class="achgrid">${newAch.map(a=>`<div class="achc new"><span class="ai">${a.ic}</span><div><b>${a.name}</b><small>${a.desc}</small></div></div>`).join('')}</div>` : '<div class="muted">이번엔 새 업적이 없어요. 도감에서 남은 목표를 확인해 보세요!</div>'}
     <button class="linkbtn" style="margin-top:6px" onclick="showCollection()">📚 도감 보기 (수집률 ${colStats().pct}%)</button>
     <h3 style="margin:14px 0 0">📅 인생 연표</h3><div class="tl">${tl}</div>
+    <h3 style="margin:14px 0 6px">🎖️ 랭킹 배지</h3><div id="badgeBox">${badgePickHtml()}</div>
     <div class="scoreline"><span class="muted">인생 점수</span><span class="num" id="scoreNum">0</span><span class="muted">점</span>
       ${isBest?'<span class="pill hot">🎉 최고 기록!</span>':`<span class="muted">(최고 ${best.score.toLocaleString()}점 · ${esc(best.title)})</span>`}</div>
     ${S.daily ? '' : `<button class="primary lgbtn" onclick="startLegacy()">👨‍👦 ${(S.legacy?S.legacy.gen:1)+1}대로 이어가기<small>내 재능·재산·장르 감각을 물려받은 아이로 다음 인생 시작</small></button>`}
@@ -2615,15 +2674,69 @@ async function fetchDaily(date){
     {fieldFilter:{field:{fieldPath:'v'}, op:'EQUAL', value:{integerValue:'2'}}}]}}, limit:300}};
   return (await runQ(body.structuredQuery)).sort((a,b)=>b.score-a.score).slice(0,50);
 }
+/* ================= 랭킹 배지 ================= */
+// 이번 인생의 기록으로 얻는다. 희귀한 순서. lv: 3 전설 · 2 희귀 · 1 일반
+const BADGES = [
+  {ic:'🌌', lv:3, name:'세계 정복자', desc:'월드 5회 우승', test:()=>S.trophies.worlds.length>=5},
+  {ic:'💎', lv:3, name:'전설', desc:'인생 점수 20,000점', test:()=>computeScore()>=20000},
+  {ic:'👑', lv:3, name:'왕조', desc:'리그 12회 우승', test:()=>S.trophies.league.length>=12},
+  {ic:'🗝️', lv:3, name:'히든', desc:'히든 엔딩', test:()=>HIDDEN_ENDINGS.includes(careerText()[0])},
+  {ic:'🌳', lv:3, name:'명문가', desc:'3대 이상 이어진 가문', test:()=>!!S.legacy&&S.legacy.gen>=3},
+  {ic:'🧘', lv:3, name:'순수 재능', desc:'특수훈련 없이 리그 우승', test:()=>!(S.specialUsed>0)&&S.trophies.league.length>=1},
+  {ic:'🌍', lv:2, name:'월드 챔피언', desc:'월드 우승', test:()=>S.trophies.worlds.length>=1&&S.trophies.worlds.length<5},
+  {ic:'🥇', lv:2, name:'금메달리스트', desc:'아시안게임 금메달', test:()=>!!S.flags.gold},
+  {ic:'🃏', lv:2, name:'만능', desc:'두 장르에서 우승', test:()=>S.champGenres.length>=2},
+  {ic:'🧱', lv:2, name:'흙수저 신화', desc:'흙수저로 리그 우승', test:()=>S.family.name==='흙수저'&&S.trophies.league.length>=1},
+  {ic:'😈', lv:2, name:'천적', desc:'라이벌 상대 3연승', test:()=>!!S.rv&&(S.rv.bestStreak||0)>=3},
+  {ic:'🎬', lv:2, name:'강심장', desc:'승부처 세트 8승', test:()=>(S.clutchW||0)>=8},
+  {ic:'🌱', lv:2, name:'청출어람', desc:'부모보다 높은 점수', test:()=>!!S.legacy&&computeScore()>S.legacy.parent.score},
+  {ic:'📚', lv:2, name:'수집가', desc:'업적 30개 달성', test:()=>Object.keys(getCol().ach).length>=30},
+  {ic:'🌐', lv:1, name:'국가의 자존심', desc:'네이션스컵 우승', test:()=>(S.trophies.nations||[]).length>=1},
+  {ic:'🤝', lv:1, name:'평생의 동료', desc:'팀원 유대 90', test:()=>(S.bestBond||0)>=90},
+  {ic:'⚡', lv:1, name:'신동', desc:'17세 이하 1군 데뷔', test:()=>S.first1Age!=null&&S.first1Age<=17},
+  {ic:'🏆', lv:1, name:'리그 챔피언', desc:'리그 우승', test:()=>S.trophies.league.length>=1&&S.trophies.league.length<12},
+  {ic:'🎮', lv:1, name:'프로게이머', desc:'1군 데뷔', test:()=>S.wasPro},
+];
+const BADGE_MAX = 3, BADGE_SEP = ' | ';
+const badgesEarned = () => BADGES.filter(b=>{ try{ return !!b.test(); }catch(e){ return false; } });
+const badgeChip = b => `<span class="bdg lv${b.lv}" title="${b.name} · ${b.desc}">${b.ic}</span>`;
+// 배지는 장르 칸 뒤에 이모지로 붙여 저장한다 (예: "🇰🇷 MOBA | 🌍👑"). 목록에 있는 이모지만 배지로 읽는다
+function splitGenres(text){
+  const [g,b=''] = String(text||'').split(BADGE_SEP);
+  return {genres:g, badges:BADGES.filter(x=>b.includes(x.ic)).slice(0,BADGE_MAX)};
+}
+function applyBadges(){
+  const base = splitGenres(S.rankRec.genres).genres, old = S.rankRec.genres;
+  const tail = S.badges.length ? BADGE_SEP + S.badges.join('') : '';
+  S.rankRec.genres = (base+tail).length<=58 ? base+tail : base;
+  const list = storeGet('pg_records')||[], r = list.find(x=>x.name===S.rankRec.name && x.score===S.rankRec.score && x.genres===old);
+  if(r){ r.genres=S.rankRec.genres; storeSet('pg_records', list); }
+}
+function badgePickHtml(){
+  const got=badgesEarned();
+  if(!got.length) return '<div class="muted">이번 인생에서는 배지를 얻지 못했어요. 1군 데뷔부터 노려 보세요!</div>';
+  return `<div class="bdgs">${got.map(b=>`<button class="bdgb lv${b.lv} ${S.badges.includes(b.ic)?'on':''}" ${S.submitted?'disabled':''} onclick="toggleBadge('${b.ic}')"><span>${b.ic}</span><b>${b.name}</b><small>${b.desc}</small></button>`).join('')}</div>
+    <div class="muted" style="font-size:12.5px;margin-top:4px">${S.submitted?'랭킹에 등록된 배지예요.':`랭킹 이름 옆에 달 배지를 골라요 (${S.badges.length}/${BADGE_MAX})`}</div>`;
+}
+function toggleBadge(ic){
+  if(S.submitted) return;
+  if(S.badges.includes(ic)) S.badges=S.badges.filter(x=>x!==ic);
+  else if(S.badges.length>=BADGE_MAX){ showToast(`배지는 ${BADGE_MAX}개까지 달 수 있어요. 먼저 하나를 빼 주세요.`); return; }
+  else S.badges.push(ic);
+  S.badges = BADGES.map(b=>b.ic).filter(x=>S.badges.includes(x));
+  applyBadges(); $('#badgeBox').innerHTML=badgePickHtml();
+}
+const badgeLegend = () => `<details class="others bdgl"><summary>🎖️ 배지 안내</summary>${BADGES.map(b=>`<div>${badgeChip(b)} <b>${b.name}</b> <span class="muted">${b.desc}</span></div>`).join('')}</details>`;
 function saveLocalRecord(rec){
   const list = (storeGet('pg_records')||[]).concat([rec]).sort((a,b)=>b.score-a.score).slice(0,10);
   storeSet('pg_records', list);
 }
 function rankTable(list){
   const medal = i => ['🥇','🥈','🥉'][i] || (i+1);
-  return `<table class="rank"><tr><th>#</th><th>선수</th><th style="text-align:right">점수</th></tr>${list.map((r,i)=>`
-    <tr><td class="n">${medal(i)}</td><td><b>${esc(r.name)}</b>${r.seed?'<span class="seedtag">📅 시드</span>':''} · ${esc(r.title)}<small>${esc(r.genres||'')}${r.career?' · '+(String(r.career).startsWith('은퇴 후')?'':'은퇴 후 ')+esc(r.career):''}${r.date?' · '+esc(r.date):''}</small></td>
-    <td class="s">${Number(r.score).toLocaleString()}</td></tr>`).join('')}</table>`;
+  const rows=list.map(r=>({...r, ...splitGenres(r.genres)}));
+  return `<table class="rank"><tr><th>#</th><th>선수</th><th style="text-align:right">점수</th></tr>${rows.map((r,i)=>`
+    <tr><td class="n">${medal(i)}</td><td><b>${esc(r.name)}</b>${r.badges.map(badgeChip).join('')}${r.seed?'<span class="seedtag">📅 시드</span>':''} · ${esc(r.title)}<small>${esc(r.genres||'')}${r.career?' · '+(String(r.career).startsWith('은퇴 후')?'':'은퇴 후 ')+esc(r.career):''}${r.date?' · '+esc(r.date):''}</small></td>
+    <td class="s">${Number(r.score).toLocaleString()}</td></tr>`).join('')}</table>${badgeLegend()}`;
 }
 const RANK_TABS = [['today','📆 오늘'],['week','🗓️ 이번 주'],['online','🌐 전체'],['daily','📅 오늘의 시드'],['local','📒 내 기록']];
 async function rankHtml(tab){
@@ -2673,12 +2786,13 @@ async function submitRank(){
   const btn=$('#rankBtn');
   if(!btn || S.submitted) return;
   btn.disabled=true; btn.textContent='등록 중…';
+  document.querySelectorAll('.bdgb').forEach(b=>b.disabled=true);
   try{
     await submitScore(S.rankRec);
-    S.submitted=true; btn.textContent='✅ 랭킹 등록 완료';
+    S.submitted=true; btn.textContent='✅ 랭킹 등록 완료'; $('#badgeBox').innerHTML=badgePickHtml();
     await showRanking(S.daily ? 'daily' : 'today');
   }catch(e){
-    btn.disabled=false; btn.textContent='🌐 랭킹 등록 (다시 시도)';
+    btn.disabled=false; btn.textContent='🌐 랭킹 등록 (다시 시도)'; $('#badgeBox').innerHTML=badgePickHtml();
   }
 }
 
@@ -2717,6 +2831,7 @@ async function showTutorial(){
   busy=wasBusy; if(S && !S.ended) render();
 }
 const CHANGELOG = [
+  {b:20, d:'2026-11-30', items:["🎬 승부처 선택: 라이벌전·토너먼트의 마지막 세트나 벼랑 끝에서 승부수를 던질지 골라요", "🎖️ 랭킹 배지 19종: 이번 인생의 기록으로 얻은 배지를 이름 옆에 3개까지", "🏅 업적 2종 추가: 강심장, 인생은 한 방"]},
   {b:19, d:'2026-11-30', items:["👥 팀원 캐릭터: 팀에 들어가면 성격이 다른 동료 3명과 함께해요", "🤝 어울리기·팀 연습·승리로 유대를 쌓으면 매 분기 도움, 큰 경기 활약, 팀 전력 상승", "💌 팀원 이벤트 8종: 말다툼·생일·슬럼프·이적 제안·워크숍 등", "👋 이적한 옛 동료를 상대 팀에서 만나기, 업적 3종 추가"]},
   {b:18, d:'2026-11-30', items:["🎁 라이벌전 승리 보상: 인기·숙련도·멘탈·상금, 연승할수록 더 크게", "😤 연패를 끊으면 설욕 보너스, 져도 숙련도·운영이 조금 성장", "🎟️ 라이벌전 통산 5승·10승마다 특수훈련 +1, 인생 점수에도 반영", "🏅 라이벌 업적 2종 추가"]},
   {b:17, d:'2026-11-30', items:["📋 감독이 경기마다 상대를 분석해 작전을 추천 (확신할 때일수록 잘 맞아요)", "🎯 상대에 따라 최적의 작전이 달라지고, 경기 후 정답을 알려줘요", "🔥 라이벌전이 더 팽팽하게: 전력 차이가 좁혀지고 라이벌도 나를 따라 성장"]},
