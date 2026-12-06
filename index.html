@@ -865,7 +865,7 @@ const SPECIALS = [
      return `${GENRES[g].game} 재능이 각성했다! <span class="stars">${stars(g)}</span>`; }},
 ];
 async function doSpecial(){
-  if(busy || S.ended || S.special<=0) return;
+  if(!S || busy || S.ended || S.special<=0) return;
   busy=true; render();
   const i = await modal({title:`⭐ 특수훈련 (남은 횟수 ${S.special}/${spMax()})`,
     html:`<p>인생에 단 ${spMax()}번! 이번 분기를 특수훈련에 쏟는다.</p><p class="muted">한 번 쓰면 되돌릴 수 없어요. 결정적인 순간을 위해 아껴두는 것도 전략이에요.</p>`,
@@ -883,7 +883,7 @@ async function doSpecial(){
   if(!S.ended){ render(); save(); }
 }
 async function doAction(a){
-  if(busy || S.ended) return;
+  if(!S || busy || S.ended) return;
   busy=true; render();
   const b=snap();
   const msg=await a.run(); if(msg==null){ busy=false; render(); return; }
@@ -2650,7 +2650,9 @@ async function startLegacy(){
   startGame({P, roll:r, name, gen});
 }
 
-function restart(){ S=null; rerolls=3; roll=rollBirth(); $('#ending').classList.add('hide'); showStart(); setTimeout(checkNewVersion, 600); }
+// 게임 상태(S)를 비울 때는 게임 화면도 함께 닫는다. 닫지 않으면 지난 인생의 행동 버튼이 남아 눌리면서 S=null 오류가 났다
+function closeGameScreen(){ $('#game').classList.add('hide'); $('#actions').innerHTML=''; $('#subactions').innerHTML=''; }
+function restart(){ S=null; closeGameScreen(); rerolls=3; roll=rollBirth(); $('#ending').classList.add('hide'); showStart(); setTimeout(checkNewVersion, 600); }
 
 /* ================= 랭킹 ================= */
 // Firebase 프로젝트를 만든 뒤 projectId와 apiKey를 넣으면 온라인 랭킹이 켜진다.
@@ -3107,7 +3109,7 @@ function validSave(s){
     && !!s.flags && typeof s.flags==='object' && !!s.trophies && typeof s.trophies==='object';
 }
 function dropBrokenSave(){
-  S=null; storeSet('pg_save', null);
+  S=null; closeGameScreen(); storeSet('pg_save', null);
   showToast('저장 데이터가 손상되어 이어할 수 없어요. 새 인생으로 시작해 주세요.');
   showStart();
 }
