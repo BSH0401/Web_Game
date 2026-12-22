@@ -206,6 +206,7 @@ details.others summary{cursor:pointer;color:var(--muted);font-size:12.5px;paddin
 .pips{color:var(--gold);letter-spacing:3px;font-size:13px;white-space:nowrap}
 #toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,16px);opacity:0;transition:opacity .25s,transform .25s;z-index:60;background:#1b2234;border:1px solid var(--accent);border-radius:12px;padding:10px 14px;width:max-content;max-width:min(92vw,460px);font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none}
 #toast.show{opacity:1;transform:translate(-50%,0)}
+#toast .titem+.titem{border-top:1px solid var(--line,#2a3348);margin-top:8px;padding-top:8px}
 .entry.new{animation:slidein .35s ease-out}
 @keyframes slidein{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 .modal[data-kind=match]{border-color:var(--accent)}
@@ -389,6 +390,21 @@ textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border
 .rc-title{display:inline-block;font-size:clamp(28px,8vw,48px);font-weight:900;padding:10px 26px;border-radius:18px;background:linear-gradient(90deg,var(--gold),#ff9f6b);color:#241500;animation:badge .9s cubic-bezier(.2,1.6,.4,1) both .5s;box-shadow:0 0 60px rgba(255,209,102,.35)}
 .rc-end{margin-top:28px;font-size:16px;padding:12px 22px}
 .rc-hint{position:absolute;bottom:16px;left:0;right:0;text-align:center;color:var(--muted);font-size:12px}
+/* 아트 빌드26: 성장 연출·모바일 */
+.bar i.fx-gain{animation:fxGainBar .9s ease-out 1}
+@keyframes fxGainBar{0%{filter:brightness(2.2);box-shadow:0 0 12px var(--c,#4f8cff)}100%{filter:none;box-shadow:none}}
+.st.on.fx-pulse .dot{animation:fxPulse .9s ease-out 2}
+@keyframes fxPulse{0%{transform:scale(1)}40%{transform:scale(1.35);box-shadow:0 0 0 8px rgba(255,209,102,.35)}100%{transform:scale(1)}}
+.choice{overflow-wrap:anywhere}
+@media (max-width:430px){
+  .pill{font-size:12px;padding:3px 9px}
+  .choice{min-height:48px}
+  .mini-box{max-height:92vh;max-height:92dvh;overflow:auto}
+  .ov{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+  .modal{padding:14px;max-height:92vh;max-height:92dvh}
+  #toast{bottom:calc(22px + env(safe-area-inset-bottom))}
+  .wrap{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+}
 /* 아트: 포커스·연출 (fx- 접두사) */
 :root{--muted:#a3adc2}
 button:focus-visible,a:focus-visible,.choice:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
@@ -577,9 +593,11 @@ const STAT_LABEL = {phys:'피지컬',macro:'운영',mental:'멘탈',health:'체�
 const $ = s => document.querySelector(s);
 // ===== 랜덤: 평소엔 Math.random, '오늘의 시드'에서는 날짜로 정해지는 랜덤 =====
 let _rngState = null;   // 시드 계산용 임시 상태
+// 자유 플레이도 인생마다 시작 때 뽑은 씨앗에서 이어지는 수열을 쓰고 세이브에 저장한다 (새로고침으로 같은 행동의 결과를 다시 뽑을 수 없음)
+const newRngSeed = () => (Math.random()*4294967296)|0;
 function mulberry(st){ const n=(st + 0x6D2B79F5) | 0; let t = Math.imul(n ^ n>>>15, n | 1); t ^= t + Math.imul(t ^ t>>>7, t | 61); return [((t ^ t>>>14) >>> 0) / 4294967296, n]; }
 function rng(){
-  if(typeof S!=='undefined' && S && S.daily && S.rngState!=null){ const [v,n]=mulberry(S.rngState); S.rngState=n; return v; }
+  if(typeof S!=='undefined' && S && S.rngState!=null){ const [v,n]=mulberry(S.rngState); S.rngState=n; return v; }
   if(_rngState!=null){ const [v,n]=mulberry(_rngState); _rngState=n; return v; }
   return Math.random();
 }
@@ -832,9 +850,14 @@ document.addEventListener('keydown', e=>{
   if(e.key==='Escape' && $('#modal').classList.contains('show') && modalDismiss){ e.preventDefault(); modalDismiss(); }
 });
 let toastTimer=null;
+let toastItems=[], toastAt=0;
 function showToast(html){
-  const t=$('#toast'); t.innerHTML=html; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'), 2600);
+  // 바로 이어서 뜬 알림은 앞 알림을 덮지 않고 아래에 쌓는다 (최대 3개)
+  const now=Date.now();
+  toastItems = now-toastAt<700 ? [...toastItems, html].slice(-3) : [html];
+  toastAt=now;
+  const t=$('#toast'); t.innerHTML=toastItems.map(h=>`<div class="titem">${h}</div>`).join(''); t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'), 2600+(toastItems.length-1)*1200);
 }
 
 /* ================= 행동 ================= */
@@ -881,7 +904,7 @@ function getActions(){
     const sm = S.genre ? GENRES[S.genre].streamMul : 1;
     const gain = (2 + (S.team?1.5:0)) * meta * sm * (1 - S.pop/130);
     const cash = Math.round(S.pop*4*meta*sm + 20);
-    S.pop = clamp(S.pop+gain); S.money += cash; S.earned += cash; tire(6);
+    S.pop = clamp(S.pop+gain*ldMul()); S.money += cash; S.earned += cash; tire(6);
     return `개인 방송을 켰다. 시청자 ${Math.round(30+S.pop*S.pop*3)}명!`; }});
   if(S.age<19) A.push({group:'care', icon:'📚', label:'학교 공부', sub:'부모님 신뢰 쌓기', tags:['학업↑'], run:()=>{
     grow('edu',.1); tire(6); S.flags.trust=(S.flags.trust||0)+1;
@@ -906,6 +929,7 @@ const SPECIALS = [
 ];
 async function doSpecial(){
   if(busy || S.ended || S.special<=0) return;
+  save();   // 행동 직전 상태+난수 상태를 저장: 도중에 닫고 이어해도 같은 결과
   busy=true; render();
   const i = await modal({title:`⭐ 특수훈련 (남은 횟수 ${S.special}/${spMax()})`,
     html:`<p>인생에 단 ${spMax()}번! 이번 분기를 특수훈련에 쏟는다.</p><p class="muted">한 번 쓰면 되돌릴 수 없어요. 결정적인 순간을 위해 아껴두는 것도 전략이에요.</p>`,
@@ -924,6 +948,7 @@ async function doSpecial(){
 }
 async function doAction(a){
   if(busy || S.ended) return;
+  save();
   busy=true; render();
   const b=snap();
   const msg=await a.run(); if(msg==null){ busy=false; render(); return; }
@@ -954,7 +979,7 @@ async function endOfTurn(){
     await info('🌧️ 슬럼프', '<p>손이 굳은 것 같다. 아무리 해도 실력이 늘지 않는다...<br>(2분기 동안 성장 절반, 전투력 하락)</p>');
   }
   // 시즌
-  if(S.tier==='1군') await seasonStep();
+  if(S.tier==='1군'){ await seasonStep(); if(S.ended) return; }
   else if(S.tier==='2군' && pw() >= teamRating()-8){
     S.tier='1군'; markPro(); S.seed=99; hist(`${S.team.name} 1군 승격!`,'key');
     await info('⬆️ 1군 승격!', `<p>감독이 불렀다. "다음 시즌부터 1군 주전이다."</p><p><b>${esc(S.team.name)}</b> 1군 데뷔!</p>`, 'win');
@@ -1016,6 +1041,7 @@ async function newYear(){
     if(i===1){ await retire(); return; }
     S.flags.lastChance=true; hist('2년 더 도전하기로 결심','key');
   }
+  await askLastDance();
   await militaryCheck();
 }
 
@@ -1384,6 +1410,7 @@ async function clutchChoice(p, w, l, need, stage, opp, nat, bounds){
 }
 let lastScore = [0,0];   // 직전 주요 경기의 세트 스코어
 async function featured(opp, stage, bo, weight=1, nat=null, opt={}){
+  if(!nat && ldOn()) weight+=1;   // 🌅 라스트 댄스: 그해 모든 경기가 더 큰 무대
   const g=S.genre, G=GENRES[g], need=Math.ceil(bo/2);
   let auto=false;   // 🧢 감독에게 맡기기: 정규시즌 빅매치에서만 (opt.canAuto)
   const base = nat ? winProbR(nat.rating, opp) : winProb(opp);
@@ -1432,7 +1459,7 @@ async function featured(opp, stage, bo, weight=1, nat=null, opt={}){
   let pog=false;
   if(win && S.injury<=0 && chance(clamp(.2+(pw()-60)/60,.05,.7))){ pog=true; S.pogs++; }
   const meta=S.popMeta()[g];
-  S.pop = clamp(S.pop + (win ? (1+(pog?2:0))*weight*meta : -weight*.8));
+  S.pop = clamp(S.pop + (win ? (1+(pog?2:0))*weight*meta*(nat?1:ldMul()) : -weight*.8));
   S.mental = clamp(S.mental + (win?.7:-2));
   if(!nat) (S.mates||[]).forEach(m=>bond(m, win ? .7+(weight>=3?1:0) : m.p==='hot'?-2:-1));
   if(ex){ if(win){ S.pop=clamp(S.pop+2); if(!ex.beat){ ex.beat=true; hist(`옛 동료 ${ex.name} 선수를 상대로 승리`,'good'); } } else S.mental=clamp(S.mental+2); }
@@ -1786,7 +1813,7 @@ async function nationsCup(){
 // ===== 병역 (한국) =====
 async function militaryCheck(){
   const C=CT();
-  if(!C.military || S.flags.gold || S.flags.served || S.ended || S.age<26) return;
+  if(!C.military || S.flags.gold || S.flags.served || S.ended || S.age<26 || ldOn()) return;   // 은퇴 시즌을 선언했으면 입대는 은퇴 후로
   const canDefer = S.age===26 && !S.flags.deferred;
   if(S.age===26 && S.flags.deferred) return;
   const opts=[{k:'go', label:'🪖 입대하고 복귀를 노린다', desc:'18개월 뒤 무소속으로 복귀 · 실력과 인기가 떨어진다'}];
@@ -1822,17 +1849,84 @@ async function serveMilitary(){
 async function seasonStep(){
   if(S.q===0) await regularSeason('스프링');
   else if(S.q===1) await playoffs('스프링');
-  else if(S.q===2) await regularSeason('서머');
+  else if(S.q===2){ await regularSeason('서머'); if(ldOn()) await ldFanEvent(); }
   else {
     await playoffs('서머');
     if(S.yearChamp) await worlds();
+    if(ldOn()){ await ldFinale(); return; }
     // 방출 체크
     if(pw() < teamRating()-18){
       hist(`${S.team.name} 방출`,'bad');
       await info('📦 방출 통보', `<p>"미안하지만 다음 시즌 계약은 없다." <b>${esc(S.team.name)}</b>에서 방출되었다.</p><p class="muted">랭크를 올려 다른 팀의 연락을 기다리자.</p>`, 'lose');
       S.team=null; S.tier=null; S.salaryMul=1; S.abroad=false; S.tryCool=S.turn+1;
     }
+    else { await offseason(); await matesSync(); }   // 이적했다면 이벤트 전에 새 팀원으로 바꾼다
   }
+}
+
+/* ================= 🗂️ 스토브리그 (매년 서머 시즌이 끝난 뒤) ================= */
+const STOVE_PAY_CUT = .85, STOVE_RICH = 1.5, STOVE_PAY_CAP = 3;
+function stoveOffers(){
+  const cur=S.team.rating, all=teamsFor(S.genre).filter(t=>t.name!==S.team.name);
+  const strong=all.filter(t=>t.rating>cur && t.rating<=pw()+5).sort((a,b)=>b.rating-a.rating)[0];   // 내 실력으로 주전이 가능한 가장 강한 팀
+  const rich=all.filter(t=>t.rating<cur && t.rating>=cur-10).sort((a,b)=>b.rating-a.rating)[0];       // 조금 약하지만 돈을 쏟는 팀
+  return {strong, rich};
+}
+function stoveMove(t, pay, why){
+  const from=S.team.name;
+  if(S.abroad) S.salaryMul=1;   // 해외 연봉 배수는 국내로 돌아오면 끝난다
+  S.team={name:t.name, rating:t.rating}; S.teamBonus=0; S.seed=99; S.abroad=false;
+  S.salaryMul=Math.min(STOVE_PAY_CAP, S.salaryMul*pay);
+  hist(`${from} → ${t.name} 이적 (${why})`,'key');
+  log(`📝 스토브리그: ${esc(t.name)}(으)로 이적했다 (${why})`,'','key');   // 팀원은 다음 matesSync에서 새 팀원으로 바뀐다
+}
+function stoveStay(quiet){
+  S.teamBonus+=2; (S.mates||[]).forEach(m=>bond(m,3));
+  log(`📝 스토브리그: ${esc(S.team.name)} 잔류${quiet?' (이적 제안 없음)':''} · 팀 전력 +2 · 팀원 유대 +3`,'','good');
+}
+async function offseason(){
+  if(!S.team || S.tier!=='1군' || S.ended || S.age>=28) return;   // 28세는 다음 해 은퇴라 생략
+  const {strong, rich} = stoveOffers();
+  if(!strong && !rich){ stoveStay(true); return; }   // 고를 게 없으면 창 없이 잔류
+  const opts=[];
+  if(strong) opts.push({k:'strong', label:`💪 ${strong.name} 이적`, desc:`팀 전력 ${strong.rating} (지금 ${Math.round(S.team.rating)}) · 우승 도전 · 연봉 -15% · 팀원이 모두 바뀐다`});
+  if(rich) opts.push({k:'rich', label:`💰 ${rich.name} 이적`, desc:`팀 전력 ${rich.rating} · 연봉 1.5배 · 팀원이 모두 바뀐다`});
+  const mb=(S.mates||[]).length ? ` · 팀원 유대 +3` : '';
+  opts.push({k:'stay', label:`🏠 ${S.team.name} 잔류`, desc:`팀 전력 +2${mb}`});
+  const i = await modal({title:'📝 스토브리그', html:`<p>시즌이 끝났다. 에이전트가 이번 겨울 제안서를 내밀었다.</p><p class="muted">내 전투력 ${Math.round(pw())} · 지금 팀 전력 ${Math.round(teamRating())}</p>`,
+    choices:opts.map(o=>({label:o.label, desc:o.desc}))});
+  const k=opts[i].k;
+  if(k==='strong') stoveMove(strong, STOVE_PAY_CUT, '우승 도전');
+  else if(k==='rich') stoveMove(rich, STOVE_RICH, '고연봉');
+  else stoveStay(false);
+}
+
+/* ================= 🌅 라스트 댄스 (27세 연초에 한 번만 묻는다: 잃는 건 28세 시즌 1년) ================= */
+const ldOn = () => !!S && S.flags.lastDance===S.age && S.tier==='1군';
+const ldMul = () => ldOn() ? 1.3 : 1;
+async function askLastDance(){
+  if(S.ended || S.tier!=='1군' || S.age!==27 || S.flags.lastDance!=null || S.flags.ldAsk) return;
+  S.flags.ldAsk=1;
+  const i = await modal({title:'🌅 은퇴 시즌 선언', html:`<p>${S.age}살. 거울 속 얼굴이 조금 낯설다.<br>올해를 마지막 시즌으로 정하고 모든 걸 쏟아부을까?</p>
+    <p class="muted">선언하면 팀 전력 +3, 올해 모든 경기가 더 큰 무대가 되고(경기 비중 +1), 경기·방송으로 얻는 인기가 1.3배. 서머 시즌이 끝나면 은퇴해요.</p>
+    <p class="muted">⚖️ 남은 1년(28세 시즌)을 포기하는 대신 인기·팬 이벤트·피날레를 얻어요.${CT().military&&!S.flags.gold&&!S.flags.served?' 입대는 은퇴 후로 미뤄져요.':''}</p>`,
+    choices:[{label:'아직 더 뛸 수 있다', desc:'끝까지 현역으로 달린다'},
+             {label:'🌅 올해를 마지막 시즌으로 선언한다', desc:'은퇴 투어 · 팬들의 응원 · 서머 시즌 후 은퇴'}]});
+  if(i!==1) return;
+  S.flags.lastDance=S.age; S.teamBonus+=3; fx({mental:6});   // 팀도 마지막 시즌을 위해 뭉친다
+  hist('🌅 은퇴 시즌 선언 (라스트 댄스)','key'); log('🌅 올해가 마지막 시즌이다. 모든 경기를 결승처럼!','','key');
+}
+async function ldFanEvent(){
+  if(S.flags.ldFan) return; S.flags.ldFan=true;
+  fx({pop:5, mental:5}); (S.mates||[]).forEach(m=>bond(m,3));
+  hist('은퇴 투어: 팬들이 경기장을 가득 채웠다','good');
+  await info('🎤 은퇴 투어', `<p>원정 경기장까지 내 이름이 적힌 현수막이 걸렸다.<br>"고마웠어요, ${esc(S.name)}!"</p><p class="muted">인기 +5 · 멘탈 +5 · 팀원 유대 +3</p>`, 'win');
+}
+async function ldFinale(){
+  S.flags.ldDone=true;
+  hist('🌅 라스트 댄스를 마치고 은퇴','key');
+  await info('🌅 라스트 댄스', `<p>마지막 경기가 끝났다. 관중석의 함성이 오래도록 멈추지 않는다.</p><p><b>${esc(S.team.name)}</b>에서 선수 생활의 마침표를 찍는다.</p>`, 'win');
+  await retire();
 }
 
 /* ================= 이벤트 ================= */
@@ -1884,12 +1978,9 @@ const EVENTS = [
  {id:'abroad', cond:()=>S.tier==='1군'&&!S.abroad&&pw()>=62&&S.age>=19, title:'✈️ 해외 이적 제의', text:'해외 명문팀에서 거액의 오퍼가 왔다! (연봉 약 2배)', choices:[
    {label:'해외로 간다', run:()=>{ const n=pick(WORLD); const from=S.team.name; S.team={name:n,rating:ri(72,84)}; S.abroad=true; S.flags.wentAbroad=true; S.salaryMul=2; S.teamBonus=0; S.seed=99; hist(`${from} → ${n} 해외 이적`,'key'); fx({pop:4,mental:-3}); return `${n} 유니폼을 입었다. 낯선 환경이지만 설렌다.`; }},
    {label:'의리를 지킨다', run:()=>{ fx({pop:8,mental:3,teamBonus:2}); return '"원클럽맨" 팬들이 열광했다!'; }}]},
- {id:'transfer', cond:()=>S.tier==='1군'&&!S.abroad&&S.q===3&&teamsFor(S.genre).some(t=>t.rating>S.team.rating&&t.rating<=pw()+10), title:'📝 국내 이적 시장', text:'스토브리그. 더 강한 팀에서 러브콜이 왔다.', choices:[
-   {label:'더 강한 팀으로 이적', run:()=>{ const c=teamsFor(S.genre).filter(t=>t.rating>S.team.rating&&t.rating<=pw()+10); const t=c[c.length-1]; const from=S.team.name; S.team={name:t.name,rating:t.rating}; S.teamBonus=0; S.seed=99; hist(`${from} → ${t.name} 이적`,'key'); fx({mental:2}); return `${t.name}로 이적했다! 우승을 노릴 수 있는 팀이다.`; }},
-   {label:'잔류한다', run:()=>{ fx({teamBonus:2,pop:3}); return '팀과의 의리를 택했다.'; }}]},
  {id:'contract', cond:()=>S.tier==='1군'&&S.q===2, title:'💰 연봉 협상', text:'재계약 시즌. 구단이 연봉 협상 테이블을 열었다.', choices:[
-   {label:'강하게 요구한다', run:()=>{ if(pw()>=teamRating()-2){ S.salaryMul*=1.3; fx({mental:3}); return '구단이 백기를 들었다. 연봉 대폭 인상!'; } fx({teamBonus:-2,mental:-3}); return '협상이 결렬 직전까지 갔다. 구단과 사이가 틀어졌다.'; }},
-   {label:'구단 제시안을 받는다', run:()=>{ S.salaryMul*=1.1; fx({mental:2,teamBonus:1}); return '무난하게 사인했다.'; }}]},
+   {label:'강하게 요구한다', run:()=>{ if(pw()>=teamRating()-2){ S.salaryMul=Math.min(4,S.salaryMul*1.3); fx({mental:3}); return '구단이 백기를 들었다. 연봉 대폭 인상!'; } fx({teamBonus:-2,mental:-3}); return '협상이 결렬 직전까지 갔다. 구단과 사이가 틀어졌다.'; }},
+   {label:'구단 제시안을 받는다', run:()=>{ S.salaryMul=Math.min(4,S.salaryMul*1.1); fx({mental:2,teamBonus:1}); return '무난하게 사인했다.'; }}]},
  {id:'burnout', cond:()=>S.mental<40, title:'🌧️ 번아웃 위기', text:'아무것도 하기 싫다. 모니터만 봐도 숨이 막힌다.', choices:[
    {label:'심리 상담을 받는다 (-100만원)', disabled:()=>S.money<100, run:()=>{ fx({money:-100,mental:15,fatigue:-15}); return '이야기를 털어놓으니 한결 가벼워졌다.'; }},
    {label:'연습으로 이겨낸다', run:()=>{ if(chance(S.mental/80)){ fx({skill:3,mental:5}); return '이겨냈다! 한층 단단해졌다.'; } S.slump=2; fx({fatigue:10}); return '오히려 슬럼프에 빠져버렸다...'; }}]},
@@ -2282,6 +2373,7 @@ const ACHS = [
   {id:'winrate', cat:'career', ic:'📈', name:'압도적 승률', desc:'공식전 50경기 이상, 승률 80% 이상으로 은퇴', end:true, test:()=>{ const g=(S.mw||0)+(S.ml||0); return g>=50&&S.mw/g>=.8; }},
   {id:'rich', cat:'career', ic:'💰', name:'10억 플레이어', desc:'총 수입 10억원 달성', test:()=>S.earned>=100000},
   {id:'idol', cat:'career', ic:'⭐', name:'국민 스타', desc:'인기 100 달성', test:()=>S.pop>=99.5||S.peakPop>=99.5},
+  {id:'finale', cat:'challenge', ic:'🌅', name:'화려한 피날레', desc:'은퇴 시즌을 선언한 해에 리그 우승', test:()=>S.flags.lastDance!=null&&S.trophies.league.some(t=>t.startsWith(`${S.flags.lastDance}세 `))},
   {id:'iron', cat:'career', ic:'🦾', name:'철인', desc:'29세까지 현역으로 뛰다 은퇴', end:true, test:()=>S.age>=29&&!!S.team},
   // 도전
   {id:'dirt', cat:'challenge', ic:'🧱', name:'개천에서 용', desc:'흙수저로 월드 챔피언', test:()=>S.family.name==='흙수저'&&S.trophies.worlds.length>=1},
@@ -2700,7 +2792,7 @@ function parentSummary(){
   const me = {gen:(S.legacy?S.legacy.gen:1), name:S.name, title:computeTitle(), career:sub, score:computeScore(), country:S.country};
   return {
     ...me, money:S.money, wasPro:!!S.wasPro, worlds:S.trophies.worlds.length, leagues:S.trophies.league.length,
-    talent:{...S.talent}, genres:[...S.careerGenres], team:(S.history.map(h=>{ const m=h.text.match(/→ (.+?) (?:해외 |중국 )?이적$/)||h.text.match(/^(.+?) [12]군 입단$/); return m&&m[1]; }).filter(Boolean).pop()||null),
+    talent:{...S.talent}, genres:[...S.careerGenres], team:(S.history.map(h=>{ const m=h.text.match(/→ (.+?) (?:해외 |중국 )?이적(?: \(.+\))?$/)||h.text.match(/^(.+?) [12]군 입단$/); return m&&m[1]; }).filter(Boolean).pop()||null),
     rival: S.flags.rivalMet && S.rv ? S.rv.name : null,
     lineage:[...(S.legacy?S.legacy.lineage:[]), me],
   };
@@ -2762,11 +2854,13 @@ async function runQ(structuredQuery){
 }
 const fetchTop = () => runQ({from:[{collectionId:'scores'}], orderBy:[{field:{fieldPath:'score'},direction:'DESCENDING'}], limit:50});
 // 날짜 목록에 해당하는 기록 (같음/IN 조건만 써서 별도 색인 없이 동작, 점수 정렬은 화면에서)
+// 날짜마다 따로 조회해 합친다 (하루씩 limit 1000이라 한 주 전체를 1000개로 자르던 때보다 덜 잘린다. 점수 서버 정렬은 복합 색인이 필요해 쓰지 않음)
 async function fetchDates(dates){
-  const where = dates.length===1
-    ? {fieldFilter:{field:{fieldPath:'date'}, op:'EQUAL', value:{stringValue:dates[0]}}}
-    : {fieldFilter:{field:{fieldPath:'date'}, op:'IN', value:{arrayValue:{values:dates.map(d=>({stringValue:d}))}}}};
-  return (await runQ({from:[{collectionId:'scores'}], where, limit:1000})).sort((a,b)=>b.score-a.score).slice(0,50);
+  const rs = await Promise.allSettled(dates.map(d => runQ({from:[{collectionId:'scores'}],
+    where:{fieldFilter:{field:{fieldPath:'date'}, op:'EQUAL', value:{stringValue:d}}}, limit:1000})));
+  const ok = rs.filter(r=>r.status==='fulfilled');
+  if(!ok.length) throw rs[0].reason;
+  return ok.flatMap(r=>r.value).sort((a,b)=>b.score-a.score).slice(0,50);
 }
 function ymd(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function weekDates(){   // 이번 주 월요일 ~ 오늘
@@ -2995,6 +3089,7 @@ async function showTutorial(){
   busy=wasBusy; if(S && !S.ended) render();
 }
 const CHANGELOG = [
+  {b:26, d:'2026-12-23', items:["📝 스토브리그: 1군은 시즌이 끝날 때마다 잔류·강팀 이적·고연봉 팀 중에서 골라요", "🌅 라스트 댄스: 27살에 은퇴 시즌을 선언할 수 있어요 (28살 시즌을 포기하는 대신 인기·은퇴 투어·피날레)", "✨ 스탯이 오르면 막대가 반짝이고, 휴대폰 화면을 다듬었어요", "🔔 알림이 연달아 떠도 앞 알림이 사라지지 않고 쌓여요", "🔧 새로고침 후 이어해도 같은 행동은 같은 결과가 나와요", "🔧 기록이 많은 주에도 주간 랭킹에서 높은 점수가 빠지지 않게 개선", "ℹ️ '오늘의 시드' 결과가 이전 빌드와 달라져요"]},
   {b:25, d:'2026-12-23', items:["🎮 아마추어 오픈: 팀에 들어가기 전에도 1년에 한 번 대회에 나가요 (1위 보상: 숙련도·멘탈·인기·상금)", "🎖️ 다음 칭호까지 남은 목표가 보여요", "🧢 정규시즌 빅매치는 '감독에게 맡기기'로 빠르게 넘길 수 있어요 (라이벌전·플레이오프·결승은 직접)", "🎉 승리·우승 연출 강화 (우승 때 꽃가루와 축하음)", "🔧 공유 이미지·건의 전송이 멈추면 '보내는 중' 창이 닫히지 않던 문제 수정", "🔧 랭킹 등록을 다시 시도해도 기록이 두 번 올라가지 않아요", "💾 예전 버전 저장 데이터도 이어할 수 있게 보완", "ℹ️ 경기가 늘어나서 '오늘의 시드' 결과가 이전 빌드와 달라져요"]},
   {b:24, d:'2026-11-30', items:["⚖️ 2세대 레거시: 아이의 재능은 한 번만 정해지고, 가정 환경 기준을 조정 (12억 이상 금수저, 5천만 이상 평범한 집)", "🔧 가문 연표에서 \"은퇴 후\"가 두 번 나오던 문제 수정"]},
   {b:23, d:'2026-11-30', items:["🔧 창이 떠 있을 때 키보드로 뒤 화면 버튼이 눌리던 문제 수정", "🔧 저장 데이터가 일부 손상되면 이어하기가 멈추던 문제 수정"]},
@@ -3180,6 +3275,7 @@ function startGame(lg=null){
     if(bonus>0){ S.special += 1; S.specialMax = SPECIAL_MAX + 1; storeSet('pg_bonus', bonus-1); setTimeout(()=>showToast('🎟️ 보너스 티켓 사용! 이번 인생 특수훈련 +1 (6회)'), 600); }
   }
   attachMeta();
+  if(S.rngState==null) S.rngState = newRngSeed();
   hist(S.legacy ? `게이머 가문 ${S.legacy.gen}대 ${name}, 부모 ${S.legacy.parent.name}의 뒤를 잇다` : `${CT().flag} ${CT().name} ${S.family.name}에서 태어난 게이머 ${name}, 꿈을 꾸기 시작하다`,'key');
   log(`${S.daily?`📅 오늘의 시드(${S.daily}) · `:''}🍼 ${S.family.emoji} ${S.family.name} 출신 ${esc(name)}의 게이머 인생이 시작됐다!`,'','key');
   $('#start').classList.add('hide'); $('#game').classList.remove('hide');
@@ -3190,7 +3286,8 @@ function attachMeta(){
   S.meta = {...META0, ...(S.meta||{})};
   S.skill = {...perG(0), ...S.skill}; S.played = {...perG(0), ...S.played};
   S.mmr = {...perG(700), ...S.mmr};
-  S.apt = {...perG(()=>rand(.8,1.25)), ...S.apt};
+  // 이미 있는 재능은 다시 뽑지 않는다: 여기서 rng를 쓰면 이어하기만 해도 다음 결과가 바뀐다
+  S.apt = perG(g=>S.apt && Number.isFinite(S.apt[g]) ? S.apt[g] : rand(.8,1.25));
   if(!S.careerGenres) S.careerGenres = S.genre ? [S.genre] : [];
   if(S.special==null) S.special = 5;
   if(!S.rv){ S.rv = newRival(); if(S.genre){ S.rv.genre=S.genre; S.rv.pw=Math.max(S.rv.pw, pw()*rand(.85,1.1)); }
@@ -3231,6 +3328,7 @@ function fillSaveDefaults(s){
   for(const k of ['edu','injury','slump','seasons','pogs','earned','peakPop','peakMmr','tryCool','teamBonus']) if(!Number.isFinite(s[k])) s[k]=(k==='peakMmr'?700:0);
   if(!Number.isFinite(s.salaryMul)) s.salaryMul=1;
   if(!isObj(s.apt)) s.apt={};
+  if(s.rngState==null) s.rngState = newRngSeed();   // 옛 세이브: 지금부터 저장되는 수열을 쓴다
 }
 function dropBrokenSave(){
   S=null; storeSet('pg_save', null); $('#game').classList.add('hide');
@@ -3248,13 +3346,15 @@ function loadGame(){
 /* ================= 렌더 ================= */
 const STAT_COLORS = {phys:'#ff7a59', macro:'#4f8cff', mental:'#a46bff', health:'#3ecf8e', pop:'#ffd166', edu:'#5bc0eb'};
 const PHASES = ['아마추어','프로 지망','연습생','1군','은퇴'];
+let fxSeenDelta=null, fxPrevPhase=null;   // 연출은 새 변화가 처음 그려질 때만 재생
 function bar(label, v, key){
   const d = S.lastDelta ? Math.round(S.lastDelta[key]||0) : 0;
   const goodUp = key!=='fatigue';
   const dl = d ? `<span class="dl ${(d>0)===goodUp?'up':'down'}">${d>0?'▲':'▼'}${Math.abs(d)}</span>` : '';
   const extra = key==='fatigue' ? `<span class="fatlabel">${v<40?'좋음':v<70?'피곤':'과로!'}</span>` : '';
   const bg = key==='fatigue' ? '' : `;--c:${STAT_COLORS[key]}`;
-  return `<div class="stat"><div class="row"><span>${label}${extra}</span><b>${Math.round(v)}${dl}</b></div><div class="bar ${key==='fatigue'?'fat':''}"><i style="width:${clamp(v)}%${bg}"></i></div></div>`;
+  const gain = d>0 && key!=='fatigue' && S.lastDelta!==fxSeenDelta ? ' class="fx-gain"' : '';
+  return `<div class="stat"><div class="row"><span>${label}${extra}</span><b>${Math.round(v)}${dl}</b></div><div class="bar ${key==='fatigue'?'fat':''}"><i${gain} style="width:${clamp(v)}%${bg}"></i></div></div>`;
 }
 function quarterName(){
   if(S.tier==='1군') return ['스프링 정규시즌','스프링 플레이오프','서머 정규시즌','서머 플레이오프'][S.q];
@@ -3370,6 +3470,10 @@ function render(){
   if(lastLogShown===null) lastLogShown = top;
   $('#log').innerHTML = S.log.map(e=>`<div class="entry ${e.type} ${(e.id||0)>lastLogShown?'new':''}"><div class="when">${e.when}</div>${e.text}${e.chips}</div>`).join('');
   lastLogShown = top;
+  // 성장 연출: 같은 변화로 다시 그려질 때는 재생하지 않는다
+  fxSeenDelta = S.lastDelta;
+  if(fxPrevPhase!==null && ph>fxPrevPhase){ const on=document.querySelector('.st.on'); if(on) on.classList.add('fx-pulse'); }
+  fxPrevPhase = ph;
 }
 async function chooseGenreBtn(){ if(busy) return; busy=true; await chooseGenre(false); busy=false; render(); save(); }
 
@@ -3379,6 +3483,11 @@ showStart();
 $('#sndBtn .ic').textContent = soundBtnLabel(); $('#sndBtn').title = SFX.on ? '효과음 끄기' : '효과음 켜기';
 if(!miniOn()){ $('#miniBtn').style.opacity=.45; $('#miniBtn').title='경기 미니게임 켜기'; }
 trackVisit();
+// 깨진 JSON 세이브: 이어하기 버튼도 안 뜨고 조용히 사라지던 문제 → 한 번 안내하고 키를 정리한다
+try{
+  const raw = localStorage.getItem('pg_save');
+  if(raw && raw!=='null' && storeGet('pg_save')===null){ localStorage.removeItem('pg_save'); setTimeout(()=>showToast('저장 데이터가 손상되어 이어할 수 없어요. 새 인생으로 시작해 주세요.'), 800); }
+}catch(e){}
 setTimeout(maybeShowUpdates, 400);
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) checkNewVersion(); });
 setInterval(checkNewVersion, 10*60*1000);
