@@ -119,6 +119,9 @@ input[type=text]{width:100%;background:var(--panel2);border:1px solid var(--line
 .primary{background:linear-gradient(90deg,var(--accent),var(--accent2));border:0;border-radius:11px;padding:11px 18px;font-weight:700;color:#fff}
 .ghost{background:transparent;border:1px solid var(--line);border-radius:11px;padding:10px 16px}
 .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chal{background:rgba(255,159,107,.12);border:1px solid rgba(255,159,107,.55);border-radius:12px;padding:10px 14px;margin:0 0 12px;text-align:left;line-height:1.5}
+.sharebar{display:flex;gap:8px;margin:12px 0 6px}.sharebar button{flex:1;margin:0}
+.sharebtn{background:linear-gradient(90deg,var(--gold),#ff9f6b);color:#241500;font-weight:800}
 .endcard{border:2px solid transparent;background:linear-gradient(var(--panel),var(--panel)) padding-box,linear-gradient(135deg,var(--accent),var(--accent2),var(--gold)) border-box;border-radius:18px;padding:20px}
 .title-badge{display:inline-block;background:linear-gradient(90deg,var(--gold),#ff9f6b);color:#241500;font-weight:800;border-radius:9px;padding:4px 12px;margin:6px 0}
 .trophy{font-size:15px;margin:3px 0}
@@ -2848,6 +2851,8 @@ function showEnding(){
     <div class="big">${esc(S.name)}</div>
     <div class="title-badge">${title}</div> <span class="pill">${sub}</span>${HIDDEN_ENDINGS.includes(sub)?' <span class="pill hidp">✨ 히든 엔딩</span>':''}
     <p>${subText}</p>
+    ${challengeResultHtml(score)}
+    <div class="sharebar"><button class="primary sharebtn" onclick="shareResult()">📤 친구에게 자랑하기</button><button class="ghost" onclick="showShareImage()">🖼️ 결과 이미지</button></div>
     <div class="gacha">
       <div class="gcell"><div class="l">주 종목</div><div class="v" style="font-size:15px">${genres}</div></div>
       <div class="gcell"><div class="l">최고 티어</div><div class="v">${tierOf(S.peakMmr)}</div></div>
@@ -2879,7 +2884,7 @@ function showEnding(){
   </div>`;
   S.endInfo = {title, sub, score};
   if(weeklyGot.length){ SFX.play('ach'); }
-  S.shareText = `🎮 프로게이머 키우기${S.daily?` · 📅 오늘의 시드 ${S.daily}`:''}\n${CT().flag} ${S.name} (14~${S.age}세)\n칭호: ${title} / 은퇴 후: ${sub}\n월드 우승 ${S.trophies.worlds.length}회 · 리그 우승 ${S.trophies.league.length}회 · 최고 ${tierOf(S.peakMmr)}\n인생 점수 ${score.toLocaleString()}점\n👉 https://bsh0401.github.io/Web_Game/?from=share`;
+  S.shareText = `🎮 프로게이머 키우기${S.daily?` · 📅 오늘의 시드 ${S.daily}`:''}\n${CT().flag} ${S.name} (14~${S.age}세)\n칭호: ${title} / 은퇴 후: ${sub}\n월드 우승 ${S.trophies.worlds.length}회 · 리그 우승 ${S.trophies.league.length}회 · 최고 ${tierOf(S.peakMmr)}\n인생 점수 ${score.toLocaleString()}점\n👉 내 점수 넘어 보기 ${shareUrl()}`;
   storeSet('pg_save', null);
   $('#game').classList.add('hide'); $('#ending').classList.remove('hide'); $('#status').innerHTML='';
   window.scrollTo(0,0);
@@ -2983,17 +2988,54 @@ async function showShareImage(){
   const i = await modal({title:'🖼️ 결과 이미지', html:`<img src="${url}" alt="인생 결과 이미지" style="width:100%;border-radius:12px;display:block">
     <p class="muted" style="font-size:12.5px">휴대폰에서는 이미지를 길게 눌러 저장할 수도 있어요.</p>`, choices});
   const pickd = choices[i].label;
+  // 이미지만 보내면 카톡·인스타가 글을 버리는 경우가 많아, 저장·공유 뒤에 링크를 복사해 둔다 (실패해도 조용히 넘어감)
+  const copyLink=()=>{ if(navigator.clipboard) navigator.clipboard.writeText(S.shareText).then(()=>showToast('🔗 게임 링크도 복사해 뒀어요. 이미지와 함께 붙여 넣으면 친구가 바로 도전할 수 있어요.', {keep:true}), ()=>{}); };
+  if(pickd.includes('저장') || pickd.includes('공유')) countShare();
   if(pickd.includes('저장')){
     const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=file.name;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+    copyLink();
   } else if(pickd.includes('공유')){
-    try{ await navigator.share({files:[file], title:'프로게이머 키우기', text:S.shareText}); }catch(e){}
+    try{ await navigator.share({files:[file], title:'프로게이머 키우기', text:S.shareText}); copyLink(); }catch(e){}
   }
 }
 function copyResult(){
   const done=()=>{ $('#copyBtn').textContent='✅ 복사됨!'; };
   if(navigator.clipboard) navigator.clipboard.writeText(S.shareText).then(done,()=>prompt('복사하세요',S.shareText));
   else prompt('복사하세요',S.shareText);
+}
+/* ================= 친구에게 자랑하기 (도전장 링크) ================= */
+// 링크에 점수(c)와 오늘의 시드 날짜(d)를 담아, 받은 친구가 같은 조건으로 그 점수에 도전하게 한다
+function shareUrl(){
+  const p = new URLSearchParams({from:'share'});
+  if(S && S.endInfo){ p.set('c', String(S.endInfo.score)); if(S.daily) p.set('d', S.daily); }
+  return `https://bsh0401.github.io/Web_Game/?${p}`;
+}
+function countShare(){ if(S && !S.shareCounted){ S.shareCounted=true; bumpStats(['shares']); } }   // 한 판에 한 번만 센다
+async function shareResult(){
+  if(!S || !S.endInfo) return;
+  countShare();
+  if(navigator.share){
+    const text = S.shareText.replace(/\n👉 .*$/, '\n👉 내 점수 넘어 보기');
+    try{ await navigator.share({title:'프로게이머 키우기', text, url:shareUrl()}); return; }
+    catch(e){ if(e && e.name==='AbortError') return; }   // 사용자가 닫은 경우는 그대로 끝
+  }
+  const ok=()=>showToast('🔗 결과와 도전 링크를 복사했어요. 카톡·커뮤니티에 붙여 넣어 보세요!', {keep:true});
+  if(navigator.clipboard) navigator.clipboard.writeText(S.shareText).then(ok,()=>prompt('복사하세요',S.shareText));
+  else prompt('복사하세요',S.shareText);
+}
+function challengeResultHtml(score){
+  if(!CHALLENGE) return '';
+  const diff = score - CHALLENGE.score, cs = CHALLENGE.score.toLocaleString();
+  return `<div class="chal">${diff>0 ? `🎉 친구 점수 ${cs}점을 <b>${diff.toLocaleString()}점</b> 차이로 넘었어요! 이제 친구에게 돌려줄 차례예요.`
+    : diff===0 ? `🤝 친구와 똑같은 ${cs}점, 무승부예요!`
+    : `😤 친구 점수 ${cs}점까지 <b>${(-diff).toLocaleString()}점</b> 모자라요. 한 번 더?`}</div>`;
+}
+function challengeBanner(){
+  if(!CHALLENGE) return '';
+  const same = CHALLENGE.daily && CHALLENGE.daily===today();
+  return `<div class="chal">🔥 친구가 보낸 도전장 · 인생 점수 <b>${CHALLENGE.score.toLocaleString()}점</b>${same?' · 📅 오늘의 시드':''}
+    <br><span class="muted">${same?'친구와 같은 조건, 같은 운으로 시작해요. 선택만 잘하면 넘을 수 있어요!':'이 점수를 넘을 수 있을까요?'}</span></div>`;
 }
 /* ================= 2세대 레거시 ================= */
 // 은퇴한 부모의 기록을 바탕으로 자녀의 출생 조건을 만든다 (자유 플레이만)
@@ -3329,6 +3371,7 @@ document.addEventListener('click', e=>{
 });
 
 const CHANGELOG = [
+  {b:28, d:'2026-12-23', items:["📤 엔딩 맨 위에 '친구에게 자랑하기' 버튼: 내 점수가 담긴 도전 링크를 바로 보내요", "🔥 친구가 보낸 링크로 들어오면 친구 점수가 보이고, 끝나면 몇 점 차이인지 알려 줘요 (오늘의 시드는 같은 조건으로 시작)", "🖼️ 결과 이미지를 저장·공유할 때 게임 링크도 함께 복사돼요"]},
   {b:27, d:'2026-12-23', items:["💌 앞에서 한 선택이 돌아와요: 연애·부모님·전설의 선수 뒷이야기 3종", "🏫 팀이 없는 시기의 이벤트 5종 추가, 팀원 성격마다 다른 대사", "💡 경기 결과에 이긴 이유·진 이유가 한 줄로 나와요", "🎮 아마추어 오픈은 매년 여름에 한 번만 열려요 (1위 보상: 숙련도·인기·상금)", "🔔 결과가 짧은 이벤트는 확인 창 대신 알림으로 보여 줘요", "🔊 효과음 크기를 4단계로 조절하고, 다른 탭을 볼 때는 소리가 나지 않아요. 조언·부상·스토브리그·은퇴·승부처 소리도 추가", "📖 전투력·유대·POG 같은 점선 용어를 누르면 설명이 나와요. 도움말에는 용어 사전 추가", "🔧 방출 직후 팀 워크숍이 열리던 문제와 어색한 문장 수정", "ℹ️ '오늘의 시드' 결과가 이전 빌드와 달라져요"]},
   {b:26, d:'2026-12-23', items:["📝 스토브리그: 1군은 시즌이 끝날 때마다 잔류·강팀 이적·고연봉 팀 중에서 골라요", "🌅 라스트 댄스: 27살에 은퇴 시즌을 선언할 수 있어요 (28살 시즌을 포기하는 대신 인기·은퇴 투어·피날레)", "✨ 스탯이 오르면 막대가 반짝이고, 휴대폰 화면을 다듬었어요", "🔔 알림이 연달아 떠도 앞 알림이 사라지지 않고 쌓여요", "🔧 새로고침 후 이어해도 같은 행동은 같은 결과가 나와요", "🔧 기록이 많은 주에도 주간 랭킹에서 높은 점수가 빠지지 않게 개선", "ℹ️ '오늘의 시드' 결과가 이전 빌드와 달라져요"]},
   {b:25, d:'2026-12-23', items:["🎮 아마추어 오픈: 팀에 들어가기 전에도 1년에 한 번 대회에 나가요 (1위 보상: 숙련도·멘탈·인기·상금)", "🎖️ 다음 칭호까지 남은 목표가 보여요", "🧢 정규시즌 빅매치는 '감독에게 맡기기'로 빠르게 넘길 수 있어요 (라이벌전·플레이오프·결승은 직접)", "🎉 승리·우승 연출 강화 (우승 때 꽃가루와 축하음)", "🔧 공유 이미지·건의 전송이 멈추면 '보내는 중' 창이 닫히지 않던 문제 수정", "🔧 랭킹 등록을 다시 시도해도 기록이 두 번 올라가지 않아요", "💾 예전 버전 저장 데이터도 이어할 수 있게 보완", "ℹ️ 경기가 늘어나서 '오늘의 시드' 결과가 이전 빌드와 달라져요"]},
@@ -3428,6 +3471,16 @@ function maybeShowUpdates(){
 
 /* ================= 오늘의 시드 ================= */
 let playMode = storeGet('pg_mode') === 'daily' ? 'daily' : 'free';
+// 친구 도전장: ?from=share&c=점수&d=오늘의시드날짜. trackVisit()이 주소를 지우기 전에 읽어 둔다
+const CHALLENGE = (()=>{
+  try{
+    const q = new URLSearchParams(location.search);
+    if(q.get('from')!=='share' || !/^\d{1,7}$/.test(q.get('c')||'')) return null;
+    const d = q.get('d')||'';
+    return {score:parseInt(q.get('c'),10), daily:/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null};
+  }catch(e){ return null; }
+})();
+if(CHALLENGE && CHALLENGE.daily===today()) playMode='daily';   // 오늘 받은 오늘의 시드 도전장이면 같은 조건으로 시작
 let _daily = null;
 function dailyPack(){
   const date = today();
@@ -3460,6 +3513,7 @@ function showStart(){
   $('#start').classList.remove('hide');
   const fi = FAMILIES.indexOf(r.family);
   $('#start').innerHTML = `
+    ${challengeBanner()}
     <div class="modes"><button class="mbtn ${daily?'':'on'}" onclick="setMode('free')">🎲 자유 플레이</button><button class="mbtn ${daily?'on':''}" onclick="setMode('daily')">📅 오늘의 시드</button></div>
     <div class="hero"><div class="hero-ic">${daily?'📅':'🍼'}</div><div><div class="big">${daily?'오늘의 시드':'출생 가챠'}</div>
       <p class="muted" style="margin:0">${daily?`<b style="color:var(--text)">${P.date}</b> · 오늘은 모두가 같은 조건, 같은 운으로 시작해요. 같은 선택을 하면 같은 결과가 나와요. 점수 차이는 오직 선택의 차이!`:'게임을 사랑하는 14살로 태어났다. 어떤 패를 들고 시작할까?'}</p></div></div>
