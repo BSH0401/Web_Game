@@ -388,7 +388,20 @@ textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border
 @keyframes trophy{from{opacity:0;transform:scale(.3) translateY(20px)}to{opacity:1;transform:none}}
 .rc-title{display:inline-block;font-size:clamp(28px,8vw,48px);font-weight:900;padding:10px 26px;border-radius:18px;background:linear-gradient(90deg,var(--gold),#ff9f6b);color:#241500;animation:badge .9s cubic-bezier(.2,1.6,.4,1) both .5s;box-shadow:0 0 60px rgba(255,209,102,.35)}
 .rc-end{margin-top:28px;font-size:16px;padding:12px 22px}
-.rc-hint{position:absolute;bottom:16px;left:0;right:0;text-align:center;color:#5d6780;font-size:12px}
+.rc-hint{position:absolute;bottom:16px;left:0;right:0;text-align:center;color:var(--muted);font-size:12px}
+/* 아트: 포커스·연출 (fx- 접두사) */
+:root{--muted:#a3adc2}
+button:focus-visible,a:focus-visible,.choice:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.modal.fx-win{animation:pop .18s ease-out,fxGlow 1.1s ease-out 1}
+.modal.fx-champ{border-color:var(--gold);position:relative;animation:pop .18s ease-out,fxGlowBig 1.8s ease-out 1}
+.modal.fx-lose{border-color:var(--bad)}
+@keyframes fxGlow{0%{box-shadow:0 0 0 rgba(255,209,102,0)}40%{box-shadow:0 0 44px rgba(255,209,102,.45)}100%{box-shadow:0 0 40px rgba(255,209,102,.16)}}
+@keyframes fxGlowBig{0%{box-shadow:0 0 0 rgba(255,209,102,0)}30%{box-shadow:0 0 80px rgba(255,209,102,.7)}100%{box-shadow:0 0 50px rgba(255,209,102,.25)}}
+.fx-confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:55}
+.fx-confetti i{position:absolute;top:-14px;width:8px;height:12px;border-radius:2px;opacity:.9;animation:fxFall linear 1 forwards}
+@keyframes fxFall{to{transform:translate3d(var(--dx,0),105vh,0) rotate(720deg);opacity:.8}}
+@media (max-width:430px){.goal .gt{font-size:13.5px;flex-wrap:wrap}.goal .gs{font-size:12px;line-height:1.4;overflow-wrap:anywhere}}
+@media (prefers-reduced-motion:reduce){.fx-confetti{display:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rc-tl div,.rc-grid div,.rc-trophies div{opacity:1}}
 </style>
 </head>
@@ -433,7 +446,7 @@ textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border
   </footer>
 </div>
 
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="recap" class="recap hide" role="dialog" aria-label="커리어 회고"></div>
 <div id="mini" class="hide" role="dialog" aria-label="경기 미니게임"><div class="mini-box">
   <div class="mini-head"><b id="miniTitle"></b><button class="linkbtn" id="miniSkip">건너뛰기 ⏭</button></div>
@@ -715,6 +728,7 @@ const SFX = (() => {
     lose:    () => notes([392, 330, 262], .12, {type:'sine', vol:.14, dur:.28}),
     chime:   () => notes([784, 1175], .09, {type:'sine', vol:.14, dur:.35}),
     fanfare: () => { notes([523, 523, 659, 784], .11, {type:'square', vol:.07, dur:.16}); notes([1047, 1319, 1568], .13, {type:'triangle', vol:.13, dur:.5, at:0}); tone(784, .9, {type:'triangle', vol:.1, at:.5}); },
+    champ:   () => notes([523, 659, 784, 1047, 1319, 1568, 2093], .07, {type:'triangle', vol:.12, dur:.4}),
     ach:     () => notes([1319, 1568, 2093, 2637], .06, {type:'sine', vol:.1, dur:.3}),
     event:   () => tone(660, .4, {type:'sine', vol:.1, to:880}),
     mystic:  () => { notes([523, 659, 831, 1047, 1319], .09, {type:'sine', vol:.09, dur:.6}); tone(262, 1.2, {type:'triangle', vol:.06}); },
@@ -731,7 +745,8 @@ const SFX = (() => {
 function soundBtnLabel(){ return SFX.on ? '🔊' : '🔇'; }
 function toggleSound(){ SFX.toggle(); const b=$('#sndBtn'); if(b){ b.querySelector('.ic').textContent=soundBtnLabel(); b.title = SFX.on ? '효과음 끄기' : '효과음 켜기'; } showToast(SFX.on ? '🔊 효과음을 켰어요' : '🔇 효과음을 껐어요'); }
 // 버튼을 누를 때 가벼운 소리
-document.addEventListener('click', e=>{ const b=e.target.closest('button'); if(b && !b.disabled && b.id!=='sndBtn') SFX.play('click'); }, true);
+let lastClickSfx = 0;   // 연타해도 클릭음이 겹쳐 시끄럽지 않게 80ms 쓰로틀
+document.addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b || b.disabled || b.id==='sndBtn') return; const t=performance.now(); if(t-lastClickSfx<80) return; lastClickSfx=t; SFX.play('click'); }, true);
 
 // 바깥 클릭·Esc로 닫아도 되는 창인지: 버튼이 하나뿐이거나, 마지막 버튼이 '닫기·취소·나중에' 같은 빠져나가기 버튼일 때만
 const CLOSE_WORDS = /^(닫기|취소|나중에|아직 아니다|건너뛰기)$/;
@@ -746,7 +761,21 @@ function openModalLayer(){
   $('#modal').classList.add('show');
   const first = $('#mChoices button:not([disabled])'); if(first) first.focus({preventScroll:true});
 }
+function fxClear(){
+  const m=$('#modal .modal'); if(m) m.classList.remove('fx-win','fx-champ','fx-lose');
+  document.querySelectorAll('.fx-confetti').forEach(e=>e.remove());
+}
+function fxConfetti(){
+  if(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const w=document.createElement('div'); w.className='fx-confetti';
+  const cols=['#ffd166','#ff9f6b','#4f8cff','#a46bff','#3ecf8e','#ff5d6c'];
+  for(let i=0;i<24;i++){ const e=document.createElement('i'); e.style.left=(Math.random()*100)+'%';
+    e.style.background=cols[i%cols.length]; e.style.setProperty('--dx',((Math.random()-.5)*160)+'px');
+    e.style.animationDuration=(1.8+Math.random()*1.4)+'s'; e.style.animationDelay=(Math.random()*.5)+'s'; w.appendChild(e); }
+  document.body.appendChild(w); setTimeout(()=>w.remove(),3800);
+}
 function closeModalLayer(){
+  fxClear();
   $('#modal').classList.remove('show'); modalDismiss=null;
   modalInert.forEach(el => el.inert = false); modalInert = [];
   if(modalReturnFocus && document.contains(modalReturnFocus) && !modalReturnFocus.disabled) modalReturnFocus.focus({preventScroll:true});
@@ -759,12 +788,18 @@ function modal({title, html='', choices=[{label:'확인'}], kind=''}){
     const dIdx = choices.length===1 ? 0 : CLOSE_WORDS.test(plain(choices[last].label)) && !choices[last].disabled ? last : -1;
     modalDismiss = dIdx<0 ? null : () => { closeModalLayer(); res(dIdx); };
     $('#modal .modal').dataset.kind = kind;
-    if(/^🏆 승리/.test(title)) SFX.play('win');
+    fxClear();
+    const isChamp = kind==='win' && /우승|세계 정상|금메달/.test(title);
+    if(isChamp){ $('#modal .modal').classList.add('fx-champ'); fxConfetti(); SFX.play('fanfare'); SFX.play('champ'); }
+    else if(kind==='win' || /^🏆 승리/.test(title)) $('#modal .modal').classList.add('fx-win');
+    else if(kind==='lose' || /^💀 패배/.test(title)) $('#modal .modal').classList.add('fx-lose');
+    if(isChamp){}
+    else if(/^🏆 승리/.test(title)) SFX.play('win');
     else if(/^💀 패배/.test(title)) SFX.play('lose');
     else if(kind==='hidden' && choices.length>1) SFX.play('mystic');
     else if(kind==='event' && choices.length>1) SFX.play('event');
     else if(kind==='clutch') SFX.play('swoosh');
-    else if(kind==='win') SFX.play(/우승|세계 정상|금메달/.test(title) ? 'fanfare' : 'chime');
+    else if(kind==='win') SFX.play('chime');
     else if(kind==='lose') SFX.play('bad');
     $('#mTitle').textContent = title;
     $('#mBody').innerHTML = html;
@@ -780,6 +815,11 @@ function modal({title, html='', choices=[{label:'확인'}], kind=''}){
   });
 }
 const info = (title, html, kind='') => modal({title, html, kind});
+// 버튼 없는 '로딩' 화면도 뒤 화면을 막고(inert) 열고 닫는다. 끝나면 반드시 closeModalLayer()로 닫을 것
+function showLoading(title){
+  $('#modal .modal').dataset.kind=''; $('#mTitle').textContent=title; $('#mBody').innerHTML=''; $('#mChoices').innerHTML='';
+  modalDismiss=null; openModalLayer();
+}
 // 바깥(어두운 배경)을 눌렀을 때: 닫아도 되는 창이면 닫고, 꼭 골라야 하는 창이면 살짝 흔든다
 let ovDown = null;
 $('#modal').addEventListener('pointerdown', e=>{ ovDown = e.target; });
@@ -919,6 +959,7 @@ async function endOfTurn(){
     S.tier='1군'; markPro(); S.seed=99; hist(`${S.team.name} 1군 승격!`,'key');
     await info('⬆️ 1군 승격!', `<p>감독이 불렀다. "다음 시즌부터 1군 주전이다."</p><p><b>${esc(S.team.name)}</b> 1군 데뷔!</p>`, 'win');
   }
+  if(!S.team) await amateurCup();   // 무소속 시기: 여름·겨울 아마추어 오픈
   // 라이벌
   rivalTurn();
   // 국제대회
@@ -1311,7 +1352,7 @@ function coachPlan(opp, stage, pct, nat){
   const say = right ? best : pick([0,1,2].filter(i=>i!==best));
   const open = opp.rival ? 'rival' : /결승/.test(stage) ? 'final' : pct<40 ? 'under' : pct>65 ? 'fav' : 'even';
   const text = `${pick(COACH_OPEN[open])} ${pick(SCOUT[S.genre][say])} ${pick(sure?COACH_SURE:COACH_MAYBE).replace('T', tacName(T[say]))}`;
-  return {best, say, exp, sure, text, who: nat ? '국가대표 감독' : '감독'};
+  return {best, say, exp, sure, text, who: nat ? (nat.coach||'국가대표 감독') : '감독'};
 }
 /* ================= 승부처 선택 ================= */
 const CLUTCH = {
@@ -1342,8 +1383,9 @@ async function clutchChoice(p, w, l, need, stage, opp, nat, bounds){
   return {p:trust, mate:m, text: m?`🤝 ${esc(m.name)} 선수를 믿었다`:'📣 타임아웃'};
 }
 let lastScore = [0,0];   // 직전 주요 경기의 세트 스코어
-async function featured(opp, stage, bo, weight=1, nat=null){
+async function featured(opp, stage, bo, weight=1, nat=null, opt={}){
   const g=S.genre, G=GENRES[g], need=Math.ceil(bo/2);
+  let auto=false;   // 🧢 감독에게 맡기기: 정규시즌 빅매치에서만 (opt.canAuto)
   const base = nat ? winProbR(nat.rating, opp) : winProb(opp);
   const myName = nat ? nat.name : S.team.name;
   let mod=0, tName='', perf=null, plan=null, help=null;
@@ -1360,9 +1402,12 @@ async function featured(opp, stage, bo, weight=1, nat=null){
       <div class="vs"><span>${esc(myName)}</span><span class="mid">VS</span><span>${esc(opp.name)}</span></div>
       <div class="prob"><i style="width:${pct}%"></i></div>
       <p class="muted">예상 승률 <b style="color:var(--text)">${pct}%</b> · ${bo}판 ${need}선승제 · 상대 전력 ${opp.rating}</p>
-      ${g==='br'?'<p class="muted">라운드마다 상대 팀보다 높은 순위를 차지하면 승리</p>':''}${opp.rival?`<p class="muted">🔥 상대전적 <b style="color:var(--text)">${S.rv.h2h.w}승 ${S.rv.h2h.l}패</b> · 서로를 너무 잘 알아서 전력 차이가 크게 좁혀진다<br>🎁 이기면 인기·숙련도·멘탈·상금${(S.rv.streak||0)>0?` (${S.rv.streak+1}연승 도전!)`:(S.rv.streak||0)<=-2?' (설욕 보너스!)':''}</p>`:''}${ex?`<p>🤝 옛 동료 <b>${esc(ex.name)}</b> 선수가 상대 팀에 있다.</p>`:''}<p class="coach"><b>📋 ${plan.who}</b> “${plan.text}”</p>`, choices:G.tactics.map(t=>({label:t.label,desc:t.desc})), kind:'match'});
-    const t=G.tactics[i]; mod=plan.exp[i]+rand(-t.sp,t.sp); tName=t.label; plan.mine=i;
-    if(miniOn()){ perf = await playMini(g); mod += (perf-.5)*.2; if(perf>=.9) S.mini90=(S.mini90||0)+1; }
+      ${g==='br'?'<p class="muted">라운드마다 상대 팀보다 높은 순위를 차지하면 승리</p>':''}${opp.rival?`<p class="muted">🔥 상대전적 <b style="color:var(--text)">${S.rv.h2h.w}승 ${S.rv.h2h.l}패</b> · 서로를 너무 잘 알아서 전력 차이가 크게 좁혀진다<br>🎁 이기면 인기·숙련도·멘탈·상금${(S.rv.streak||0)>0?` (${S.rv.streak+1}연승 도전!)`:(S.rv.streak||0)<=-2?' (설욕 보너스!)':''}</p>`:''}${ex?`<p>🤝 옛 동료 <b>${esc(ex.name)}</b> 선수가 상대 팀에 있다.</p>`:''}<p class="coach"><b>📋 ${plan.who}</b> “${plan.text}”</p>`, choices:[...G.tactics.map(t=>({label:t.label,desc:t.desc})),
+        ...(opt.canAuto?[{label:'🧢 감독에게 맡기기', desc:'감독 추천 작전으로 자동 진행 · 미니게임 생략 · 결과는 알림으로'}]:[])], kind:'match'});
+    auto = i>=G.tactics.length;
+    const ti = auto ? plan.say : i;
+    const t=G.tactics[ti]; mod=plan.exp[ti]+rand(-t.sp,t.sp); tName=(auto?'🧢 ':'')+t.label; plan.mine=ti;
+    if(!auto && miniOn()){ perf = await playMini(g); mod += (perf-.5)*.2; if(perf>=.9) S.mini90=(S.mini90||0)+1; }
     if(!nat){ help=mateInMatch(); if(help) mod+=help.mod; }
   }
   const p=opp.rival ? rvProb(base+mod-.5) : clamp(.5 + (base+mod-.5)*V, .05, .95);
@@ -1391,6 +1436,11 @@ async function featured(opp, stage, bo, weight=1, nat=null){
   S.mental = clamp(S.mental + (win?.7:-2));
   if(!nat) (S.mates||[]).forEach(m=>bond(m, win ? .7+(weight>=3?1:0) : m.p==='hot'?-2:-1));
   if(ex){ if(win){ S.pop=clamp(S.pop+2); if(!ex.beat){ ex.beat=true; hist(`옛 동료 ${ex.name} 선수를 상대로 승리`,'good'); } } else S.mental=clamp(S.mental+2); }
+  if(auto){   // 감독에게 맡긴 경기는 결과 창 대신 알림으로 (우승이 걸린 경기에는 이 선택지가 없다)
+    const r = `🧢 ${esc(stage)} ${win?'승리':'패배'} ${w}:${l} · ${G.tactics[plan.mine].label}${pog?' · 🌟 POG':''}${help?` · ${help.text}`:''}`;
+    log(r, '', win?'good':'bad'); showToast(r); SFX.play(win?'win':'lose');
+    return win;
+  }
   await modal({title: win?'🏆 승리!':'💀 패배', html:`
     <p class="muted" style="text-align:center">${esc(stage)} · 작전: ${tName}${perf!=null?` · 🕹️ 미니게임 ${Math.round(perf*100)}점 (승률 ${perf>=.5?'+':''}${Math.round((perf-.5)*20)}%)`:''}</p>
     <div class="score">${w} : ${l}</div><ul class="pbp">${lines.join('')}</ul>
@@ -1581,18 +1631,51 @@ function rivalEndHtml(){
     <div class="muted" style="font-size:13px;margin-top:4px">${rivalVerdict()}</div>`;
 }
 
+/* ================= 아마추어 오픈 (무소속 시기, q=1·3) ================= */
+const AMA_FOES = ['고교 e스포츠부 연합','대학 동아리 「밤샘」','랭커 크루 「새벽반」','지역 대표 선발팀','온라인 클랜 「노브레이크」','아카데미 유망주팀'];
+const AMA_PRIZE = '숙련도 +4 · 멘탈 +3 · 인기 +4 · 상금 30만원';
+// 이길 만하지만 쉽지 않게: 내 실력(str)에 감독 작전의 평균 효과까지 감안해 세트 승률 약 57% → 3판 2선승 약 60%
+function amaOppRating(str){
+  const T=GENRES[S.genre].tactics, V=GENRES[S.genre].variance;
+  const avg = T.reduce((a,t)=>a+(S[t.st]-t.off)/t.div, 0)/T.length + .017;   // coachPlan의 평균 기대 효과(상성 평균 +0.017)
+  const base = clamp(.5 + .07/V - avg - .08, .3, .85);   // -.08: 감독 조언(약 74% 적중)을 따를 때의 평균 이득
+  return Math.round(str - 8*Math.log(base/(1-base)) + ri(-2,2));
+}
+async function amateurCup(){
+  if(S.team || S.ended || S.injury>0 || (S.flags && S.flags.serving) || (S.q!==1 && S.q!==3)) return;
+  if(!S.genre && !GKEYS.some(k=>S.played[k]>0)) return;   // 아직 아무 게임도 안 해 봤다
+  if(S.flags.amaYear===S.age) return;   // 1위 보상은 1년에 한 번 (여름에 1위면 겨울 대회는 건너뛴다)
+  const keep=S.genre, g=cg(), stat={mw:S.mw, ml:S.ml, pogs:S.pogs};
+  S.genre=g;   // 주력 장르를 정하기 전에는 가장 많이 해 본 장르로 출전
+  let win=false;
+  try{
+    const str=eff(pw()), me={name:`🎮 ${S.name}`, rating:str, coach:'랭커 선배'};
+    const opp={name:pick(AMA_FOES), rating:amaOppRating(str)};
+    await info('🎮 아마추어 오픈', `<p>${GENRES[g].game} 아마추어 오픈. 예선을 뚫고 결승 무대까지 올라왔다!</p>
+      <p class="muted">1위 보상: ${AMA_PRIZE}${S.age>=16?' · 프로팀 스카우트의 눈에 띈다':''}</p>`);
+    win = await featured(opp, '아마추어 오픈 결승', 3, 1, me);
+  } finally { S.genre=keep; Object.assign(S, stat); }   // 아마추어 경기는 공식 전적·POG에 넣지 않는다
+  S.fatigue=clamp(S.fatigue+6);
+  if(!win){ log(`🎮 아마추어 오픈 결승에서 아쉽게 2위. 다음 대회를 노리자.`,'',''); return; }
+  S.flags.amaYear=S.age; S.flags.amaCups=(S.flags.amaCups||0)+1;
+  S.skill[g]+=4; fx({mental:3, pop:4, money:30});
+  hist(`아마추어 오픈 1위 (${GENRES[g].game})`,'good');
+  log(`🥇 아마추어 오픈 1위! (${GENRES[g].game})`,'','good');
+  await info('🥇 아마추어 오픈 1위!', `<p>아마추어 정상에 섰다. 커뮤니티에 내 이름이 오르내린다.</p>
+    <p class="muted">${AMA_PRIZE}${S.age>=16&&keep?' · 프로팀 스카우트가 지켜보고 있다':''}</p>`, 'win');
+}
 async function regularSeason(name){
   let w=0,l=0;
   if(rvSameLeague() && chance(.55)){
     const win = await featured(rvOpp(), `${name} 라이벌 더비 🔥`, 3, 1.5);
     win ? w++ : l++; await rvRecord(win, `${name} 라이벌 더비`);
-  } else (await featured(randomOpp(), `${name} 정규시즌 빅매치`, 3)) ? w++ : l++;
+  } else (await featured(randomOpp(), `${name} 정규시즌 빅매치`, 3, 1, null, {canAuto:true})) ? w++ : l++;
   for(let i=0;i<6;i++){ const aw=autoWin(randomOpp()); aw ? (w++, S.mw++) : (l++, S.ml++); }
   S.seasons++;
   S.seed = w>=6?1 : w>=5?2 : w>=4?ri(3,4) : w>=3?ri(5,6) : ri(7,8);
   const txt = `${name} 정규시즌 ${w}승 ${l}패 · ${S.seed}위${S.seed<=4?' (플레이오프 진출!)':''}`;
   log(`📊 ${txt}`,'', S.seed<=4?'good':'bad');
-  await info('📊 정규시즌 종료', `<p><b>${txt}</b></p>`);
+  showToast(`📊 ${txt}`);   // 매 시즌 반복되는 확인 창 대신 알림으로
 }
 async function playoffs(name){
   if(S.seed>4){ log(`😢 ${name} 플레이오프 진출 실패`,'','bad'); return; }
@@ -2231,6 +2314,7 @@ const ACHS = [
   {id:'rival10', cat:'challenge', ic:'⚡', name:'라이벌 사냥꾼', desc:'라이벌과의 공식전에서 통산 10승', test:()=>rvTotal('w')>=10},
   {id:'rivalstreak', cat:'challenge', ic:'😈', name:'천적', desc:'라이벌과의 공식전에서 3연승', test:()=>rvStreakBest()>=3},
   {id:'rivalh2h', cat:'fun', ic:'⚔️', name:'숙명의 맞대결', desc:'라이벌과 공식전에서 10번 만나기', test:()=>rvTotal('w')+rvTotal('l')>=10},
+  {id:'amateur', cat:'fun', ic:'🎮', name:'동네 최강자', desc:'아마추어 오픈 1위 하기', test:()=>((S.flags&&S.flags.amaCups)||0)>=1},
   {id:'daily1', cat:'fun', ic:'📅', name:'오늘의 도전자', desc:'오늘의 시드를 끝까지 플레이하기', end:true, test:()=>!!S.daily},
   {id:'arcade', cat:'fun', ic:'🕹️', name:'오락실의 전설', desc:'오락실의 전설을 꺾기', test:()=>H(/오락실의 전설을 꺾다/)},
 ];
@@ -2579,12 +2663,17 @@ async function makeShareImage(){
 }
 async function showShareImage(){
   if(!S || !S.endInfo) return;
-  $('#mTitle').textContent='이미지 만드는 중…'; $('#mBody').innerHTML=''; $('#mChoices').innerHTML=''; $('#modal').classList.add('show');
-  const c = await makeShareImage();
-  const url = c.toDataURL('image/png');
-  const blob = await new Promise(r=>c.toBlob(r,'image/png'));
-  const file = new File([blob], `프로게이머키우기_${S.name}.png`, {type:'image/png'});
-  const canShare = !!(navigator.canShare && navigator.canShare({files:[file]}));
+  showLoading('이미지 만드는 중…');
+  let url, blob, file, canShare;
+  try{
+    const c = await makeShareImage();
+    url = c.toDataURL('image/png');
+    blob = await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('blob')),'image/png'));
+    file = new File([blob], `프로게이머키우기_${S.name}.png`, {type:'image/png'});
+    canShare = !!(navigator.canShare && navigator.canShare({files:[file]}));
+  }catch(e){
+    closeModalLayer(); showToast('이미지를 만들지 못했어요. 잠시 후 다시 시도해 주세요.'); return;
+  }
   const choices = [{label:'💾 이미지 저장'}];
   if(canShare) choices.push({label:'📤 바로 공유하기', desc:'카카오톡·인스타그램 등으로 보내기'});
   choices.push({label:'닫기'});
@@ -2661,8 +2750,13 @@ function docToRec(x){
   const f=x.document.fields||{}, v=k=>!f[k]?'':('stringValue' in f[k] ? f[k].stringValue : Number(f[k].integerValue));
   return {name:v('name'), score:v('score'), title:v('title'), career:v('career'), genres:v('genres'), date:v('date'), seed:v('v')===2};
 }
+// 응답이 영영 안 오는 네트워크에서 화면이 멈추지 않도록 10초 뒤 중단 (중단되면 AbortError → 기존 실패 경로)
+async function fsFetch(url, opts, ms=10000){
+  const ac = new AbortController(), t = setTimeout(()=>ac.abort(), ms);
+  try{ return await fetch(url, {...opts, signal:ac.signal}); } finally { clearTimeout(t); }
+}
 async function runQ(structuredQuery){
-  const r = await fetch(`${fsBase()}:runQuery?key=${RANK.apiKey}`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({structuredQuery})});
+  const r = await fsFetch(`${fsBase()}:runQuery?key=${RANK.apiKey}`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({structuredQuery})});
   if(!r.ok) throw new Error('rank '+r.status);
   return (await r.json()).filter(x=>x.document).map(docToRec);
 }
@@ -2680,13 +2774,21 @@ function weekDates(){   // 이번 주 월요일 ~ 오늘
   for(let i=dow;i>=0;i--){ const x=new Date(d); x.setDate(d.getDate()-i); out.push(ymd(x)); }
   return out;
 }
-async function fsCreate(collection, rec){
+// 같은 기록은 같은 문서 ID가 되도록 해서, 응답이 유실돼 다시 보내도 중복 등록되지 않게 한다 (이미 있으면 409 → 성공 처리)
+function recDocId(rec){
+  const str = [rec.name,rec.score,rec.title,rec.career,rec.date,rec.v,rec.age,rec.worlds,rec.leagues].join('|');
+  let a=5381, b=52711;
+  for(const ch of str){ const c=ch.codePointAt(0); a=Math.imul(a,33)^c; b=Math.imul(b^c,16777619); }
+  return 'r'+(a>>>0).toString(36).padStart(7,'0')+(b>>>0).toString(36).padStart(7,'0')+Math.abs(str.length).toString(36);
+}
+async function fsCreate(collection, rec, docId=''){
   const fields={};
   for(const [k,v] of Object.entries(rec)) fields[k] = typeof v==='number' ? {integerValue:String(Math.round(v))} : {stringValue:String(v)};
-  const r = await fetch(`${fsBase()}/${collection}?key=${RANK.apiKey}`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({fields})});
+  const r = await fsFetch(`${fsBase()}/${collection}?key=${RANK.apiKey}${docId?`&documentId=${encodeURIComponent(docId)}`:''}`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({fields})});
+  if(docId && r.status===409) return;   // ALREADY_EXISTS: 이미 등록된 같은 기록
   if(!r.ok) throw new Error(collection+' '+r.status);
 }
-const submitScore = rec => fsCreate('scores', rec);
+const submitScore = rec => fsCreate('scores', rec, recDocId(rec));
 
 /* ================= 건의·버그 제보 ================= */
 const FB_TYPES = [['건의','💡 건의사항'],['버그','🐞 버그 제보'],['기타','💬 기타']];
@@ -2715,7 +2817,7 @@ async function showFeedback(draft={type:'건의', message:'', contact:'', withSt
   if(Date.now() - last < 60000){ busy = wasBusy; return showFeedback(cur, '잠시 후 다시 보내 주세요. (1분에 한 번만 보낼 수 있어요)'); }
   if(!rankOn()){ busy = wasBusy; return showFeedback(cur, '지금은 보낼 수 없어요. 잠시 후 다시 시도해 주세요.'); }
   const d=new Date(), date=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
-  $('#mTitle').textContent='보내는 중…'; $('#mBody').innerHTML=''; $('#mChoices').innerHTML=''; $('#modal').classList.add('show');
+  showLoading('보내는 중…');
   try{
     await fsCreate('feedback', {type:cur.type, message:cur.message.slice(0,1000), contact:cur.contact.slice(0,80),
       state: cur.withState ? gameStateText() : '', ua:navigator.userAgent.slice(0,200), date, v:1});
@@ -2893,6 +2995,7 @@ async function showTutorial(){
   busy=wasBusy; if(S && !S.ended) render();
 }
 const CHANGELOG = [
+  {b:25, d:'2026-12-23', items:["🎮 아마추어 오픈: 팀에 들어가기 전에도 1년에 한 번 대회에 나가요 (1위 보상: 숙련도·멘탈·인기·상금)", "🎖️ 다음 칭호까지 남은 목표가 보여요", "🧢 정규시즌 빅매치는 '감독에게 맡기기'로 빠르게 넘길 수 있어요 (라이벌전·플레이오프·결승은 직접)", "🎉 승리·우승 연출 강화 (우승 때 꽃가루와 축하음)", "🔧 공유 이미지·건의 전송이 멈추면 '보내는 중' 창이 닫히지 않던 문제 수정", "🔧 랭킹 등록을 다시 시도해도 기록이 두 번 올라가지 않아요", "💾 예전 버전 저장 데이터도 이어할 수 있게 보완", "ℹ️ 경기가 늘어나서 '오늘의 시드' 결과가 이전 빌드와 달라져요"]},
   {b:24, d:'2026-11-30', items:["⚖️ 2세대 레거시: 아이의 재능은 한 번만 정해지고, 가정 환경 기준을 조정 (12억 이상 금수저, 5천만 이상 평범한 집)", "🔧 가문 연표에서 \"은퇴 후\"가 두 번 나오던 문제 수정"]},
   {b:23, d:'2026-11-30', items:["🔧 창이 떠 있을 때 키보드로 뒤 화면 버튼이 눌리던 문제 수정", "🔧 저장 데이터가 일부 손상되면 이어하기가 멈추던 문제 수정"]},
   {b:22, d:'2026-11-30', items:["📱 휴대폰에서 위쪽 버튼 글자가 줄바꿈되던 문제 수정"]},
@@ -2931,7 +3034,7 @@ async function bumpStats(fields){
   const day = today();
   const doc = `projects/${RANK.projectId}/databases/(default)/documents/stats/${day}`;
   const body = {writes:[{transform:{document:doc, fieldTransforms:fields.map(f=>({fieldPath:f, increment:{integerValue:'1'}}))}}]};
-  try{ await fetch(`https://firestore.googleapis.com/v1/projects/${RANK.projectId}/databases/(default)/documents:commit?key=${RANK.apiKey}`,
+  try{ await fsFetch(`https://firestore.googleapis.com/v1/projects/${RANK.projectId}/databases/(default)/documents:commit?key=${RANK.apiKey}`,
     {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); }catch(e){}
 }
 // 유입 경로: 어느 경로로 왔는지 분류 결과만 센다 (주소·개인정보는 저장하지 않음)
@@ -3100,23 +3203,46 @@ function attachMeta(){
   if(!S.trophies.nations) S.trophies.nations=[];
   S.popMeta=()=>perG(g=>S.meta[g]*COUNTRIES[S.country].pref[g]);
 }
-function save(){ if(S && !S.ended){ const c={...S}; delete c.popMeta; storeSet('pg_save', c); } }
+let saveWarned = false;
+function save(){
+  if(S && !S.ended){
+    const c={...S}; delete c.popMeta;
+    try{ localStorage.setItem('pg_save', JSON.stringify(c)); saveWarned=false; }
+    catch(e){ if(!saveWarned){ saveWarned=true; showToast('⚠️ 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'); } }
+  }
+}
 // 저장 데이터가 일부만 남아 있으면 이어하기가 멈추던 문제: 필수 항목을 확인하고, 깨진 저장은 버린 뒤 안내한다
+const isObj = x => !!x && typeof x==='object' && !Array.isArray(x);
 function validSave(s){
-  return !!s && typeof s==='object' && typeof s.name==='string' && typeof s.age==='number'
-    && !!s.flags && typeof s.flags==='object' && !!s.trophies && typeof s.trophies==='object';
+  // render가 반드시 쓰는 핵심 항목만 확인한다 (없으면 복구할 수 없음)
+  return isObj(s) && typeof s.name==='string' && Number.isFinite(s.age) && Number.isFinite(s.q) && Number.isFinite(s.turn)
+    && isObj(s.flags) && isObj(s.trophies) && isObj(s.talent) && isObj(s.family) && typeof s.family.name==='string'
+    && ['phys','macro','mental','health','pop','fatigue','money'].every(k=>Number.isFinite(s[k]));
+}
+// 옛 세이브에 없을 수 있는 항목은 기본값으로 채운다
+function fillSaveDefaults(s){
+  if(!Array.isArray(s.history)) s.history=[];
+  if(!Array.isArray(s.log)) s.log=[];
+  if(!isObj(s.seen)) s.seen={};
+  if(!isObj(s.cool)) s.cool={};
+  if(!Array.isArray(s.champGenres)) s.champGenres=[];
+  if(!Array.isArray(s.trophies.league)) s.trophies.league=[];
+  if(!Array.isArray(s.trophies.worlds)) s.trophies.worlds=[];
+  for(const k of ['edu','injury','slump','seasons','pogs','earned','peakPop','peakMmr','tryCool','teamBonus']) if(!Number.isFinite(s[k])) s[k]=(k==='peakMmr'?700:0);
+  if(!Number.isFinite(s.salaryMul)) s.salaryMul=1;
+  if(!isObj(s.apt)) s.apt={};
 }
 function dropBrokenSave(){
-  S=null; storeSet('pg_save', null);
+  S=null; storeSet('pg_save', null); $('#game').classList.add('hide');
   showToast('저장 데이터가 손상되어 이어할 수 없어요. 새 인생으로 시작해 주세요.');
   showStart();
 }
 function loadGame(){
   const s=storeGet('pg_save'); if(!s) return;
   if(!validSave(s)) return dropBrokenSave();
-  S=s;
-  try{ attachMeta(); }catch(e){ return dropBrokenSave(); }
-  $('#start').classList.add('hide'); $('#game').classList.remove('hide'); lastLogShown=null; render();
+  try{ fillSaveDefaults(s); S=s; attachMeta(); }catch(e){ return dropBrokenSave(); }
+  $('#start').classList.add('hide'); $('#game').classList.remove('hide'); lastLogShown=null;
+  try{ render(); }catch(e){ return dropBrokenSave(); }   // 그려지지 않는 세이브는 먹통이 되기 전에 버린다
 }
 
 /* ================= 렌더 ================= */
@@ -3147,7 +3273,26 @@ function goalInfo(){
     return {icon:'⬆️', t:`1군 승격: 전투력 ${t} 달성`, s:`${S.team.name} 연습생 · 현재 전투력 ${Math.round(pw())}`, cur:pw(), max:t}; }
   const po = S.seed===99 ? '다음 시즌 준비' : S.seed<=4 ? `플레이오프 (시드 ${S.seed}위)` : '플레이오프 탈락 · 정비 기간';
   const t = ['스프링 정규시즌 (7경기)', `스프링 ${po}`, '서머 정규시즌 (7경기)', `서머 ${po}`][S.q];
-  return {icon:'🏟️', t:`이번 분기: ${t}`, s:`팀 전력 ${Math.round(teamRating())} · 내 전투력 ${Math.round(pw())} · 월드 ${S.trophies.worlds.length} · 리그 ${S.trophies.league.length}`};
+  return {icon:'🏟️', t:`이번 분기: ${t}`, s:`팀 전력 ${Math.round(teamRating())} · 내 전투력 ${Math.round(pw())}`, n:nextTitle(), h:hiddenHint()};
+}
+// 다음 칭호: computeTitle 사다리에서 지금보다 한 단계 위
+const TITLE_STEPS = () => { const W=S.trophies.worlds.length, L=S.trophies.league.length, N=(S.trophies.nations||[]).length, C=S.champGenres.length;
+  return [['리그 챔피언',`리그 ${L}/1`,L>=1],['리그의 지배자',`리그 ${L}/3`,L>=3],['국가대표 영웅',`네이션스컵 ${N}/1`,N>=1],
+    ['월드 챔피언',`월드 ${W}/1`,W>=1],['장르 파괴자',`우승 장르 ${C}/2`,C>=2],['불멸의 황제',`월드 ${W}/3`,W>=3]]; };
+function nextTitle(){
+  const cur=TITLES.indexOf(computeTitle());
+  const c=TITLE_STEPS().filter(([t,,ok])=>!ok && TITLES.indexOf(t)<cur).sort((a,b)=>TITLES.indexOf(b[0])-TITLES.indexOf(a[0]))[0];
+  return c ? `🎖️ 다음 칭호: ${c[0]} (${c[1]})` : '🎖️ 최고 칭호 달성!';
+}
+// 히든 엔딩: 조건을 절반 이상 채웠을 때만 모호한 힌트
+function hiddenHint(){
+  const W=S.trophies.worlds.length, L=S.trophies.league.length, h=S.rv&&S.rv.h2h ? S.rv.h2h.w+S.rv.h2h.l : 0;
+  const near = HIDDEN_CAREERS.some(c=>!c.ok() && (
+    c.key==='hall' ? Math.min(W/3,1)+Math.min(L/5,1)>=1 :
+    c.key==='rivalteam' ? !!S.flags.rivalMet && h>=8 :
+    c.key==='actor' ? !!S.flags.movie :
+    c.key==='airesearch' ? !!S.flags.aiMatch : false));
+  return near ? '🗝️ 어딘가 특별한 길이 가까워진 느낌…' : '';
 }
 function genreBox(k){
   return `<div class="genrebox ${S.genre===k?'main':''}">
@@ -3193,8 +3338,9 @@ function render(){
   let warn = S.injury>0 ? '🩹 부상 중이라 랭크와 팀 연습을 할 수 없어요.' : S.fatigue>70 ? '⚠️ 피로가 높아요. 계속 무리하면 슬럼프나 부상이 올 수 있어요.' : '';
   if(!warn && CT().military && S.genre && S.age>=21 && !S.flags.gold && !S.flags.served)
     warn = ASIAD_GENRES.includes(S.genre) ? `🪖 26세에 입영 통지가 와요 · 아시안게임 금메달이면 병역 특례!` : `🪖 26세에 입영 통지가 와요 · ${GENRES[S.genre].game}는 아시안게임 종목이 아니에요`;
+  else if(!warn && !S.team && !S.flags.serving && (S.q===1||S.q===3) && S.flags.amaYear!==S.age && (S.genre || GKEYS.some(k=>S.played[k]>0))) warn='🎮 이번 분기가 끝나면 아마추어 오픈이 열려요. 1위면 상금과 인기!';
   else if(!warn && S.genre && S.tier==='1군' && S.q===1){ const y=intlYear(); if(y===0&&CT().asia&&ASIAD_GENRES.includes(S.genre)) warn='🏅 다음 분기에 아시안게임이 열려요. 전투력을 끌어올려 국가대표를 노려요!'; else if(y===2) warn='🌐 다음 분기에 네이션스컵이 열려요. 국가대표를 노려요!'; }
-  $('#goal').innerHTML = `<div class="goal"><div class="gt">${G0.icon} ${G0.t}</div><div class="gs">${esc(G0.s)}</div>
+  $('#goal').innerHTML = `<div class="goal"><div class="gt">${G0.icon} ${G0.t}</div><div class="gs">${esc(G0.s)}</div>${G0.n?`<div class="gs">${esc(G0.n)}</div>`:''}${G0.h?`<div class="gs">${esc(G0.h)}</div>`:''}
     ${G0.max?`<div class="bar"><i style="width:${clamp(G0.cur/G0.max*100)}%"></i></div>`:''}${warn?`<div class="gw">${warn}</div>`:''}</div>`;
   // 행동
   const acts=getActions();
